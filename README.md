@@ -1,100 +1,266 @@
-# 北京观剧决策台
+# 北京观剧情报助手
 
-这是一个面向北京音乐剧和话剧爱好者的手机端 `PWA` 原型。它会抓取两个官方来源的公开演出信息，并生成一个适合手机浏览的“观剧决策台”：
+一个面向北京音乐剧、话剧爱好者的个人观剧情报系统。
 
-- 国家大剧院的戏剧与音乐剧
-- 北京人民艺术剧院的在演和即将上演剧目
+它的核心目标不是只做一个静态演出日历，而是逐步升级成一个可以持续抓取、聚合、对比并展示变化的个人决策助手，帮你减少每天在多个平台之间来回搜信息、纠结要不要买票的时间。
 
-当前 `v1` 的最小闭环是：
+## 当前项目状态
 
-- 在完整月历里发现剧目
-- 把感兴趣的剧目加入“想看”
-- 在“最近变化”里盯排期和票务变化
+仓库现在同时包含两条链路：
 
-## 生成结果
+1. `旧静态链路`
+   仍然保留在 `scripts/` + `output/`，继续支撑 GitHub Pages 上的现有静态页面。
+2. `新全栈链路`
+   已开始迁移为 `React 前端 + Python API + 数据库 + ingestion 同步任务`。
 
-运行脚本后会更新这些文件：
+当前在线旧页面地址：
 
-- `output/index.html`
-- `output/styles.css`
-- `output/app.js`
-- `output/shows.json`
-- `output/manifest.webmanifest`
-- `output/sw.js`
-- `output/icon.svg`
-- `output/icon-maskable.svg`
-- `output/beijing_theatre_calendar.ics`
-- `output/summary.md`
+- <https://neubauertedrick-code.github.io/beijing-theatre-planner/>
 
-## 本地运行
+当前这次重构的重点，是把项目从“单文件原型”升级成“可持续迭代的全栈骨架”。
 
-默认使用 `C:\Users\giant\anaconda3` 的 `base` 环境。若你刚完成 Conda 环境修复，请先关闭并重新打开 PowerShell。
+## 新架构概览
+
+当前主开发方向是这套结构：
+
+```text
+.
+├─ frontend/      # React + Vite + TypeScript 手机端前端
+├─ backend/       # FastAPI + SQLAlchemy API 服务
+├─ ingestion/     # 同步任务与旧抓取逻辑适配层
+├─ scripts/       # 旧抓取脚本，当前仍作为过渡期数据逻辑来源
+├─ output/        # 旧静态页面产物，当前作为 Pages 兜底
+└─ docs/          # 产品文档与项目战略文档
+```
+
+### 三层职责
+
+- `frontend`
+  只负责页面和交互，通过 API 读取数据。
+- `backend`
+  负责数据库、API、同步状态与查询接口。
+- `ingestion`
+  负责抓取开放源、计算变化、写入数据库。
+
+## 当前已实现的新骨架
+
+这一轮已经完成这些基础能力：
+
+- React + Vite + TypeScript 前端工程已建立
+- FastAPI 后端服务已建立
+- SQLite 本地开发数据库已接通
+- 可通过 ingestion 复用旧抓取逻辑完成同步
+- 已提供基础 API：
+  - `GET /api/health`
+  - `GET /api/meta`
+  - `GET /api/calendar`
+  - `GET /api/shows`
+  - `GET /api/shows/:show_id`
+  - `GET /api/changes`
+  - `POST /api/sync/run`
+- 前端已迁移出 4 个核心页面：
+  - `/calendar`
+  - `/watchlist`
+  - `/changes`
+  - `/shows/:showId`
+
+## 本地开发快速开始
+
+### 1. 安装 Python 依赖
 
 ```powershell
 conda activate base
-python .\scripts\update_theatre_calendar.py
+python -m pip install -r backend\requirements.txt
 ```
 
-如果你想用指定日期重跑：
+### 2. 安装前端依赖
+
+```powershell
+cd .\frontend
+npm install
+cd ..
+```
+
+### 3. 首次同步数据
 
 ```powershell
 conda activate base
-python .\scripts\update_theatre_calendar.py --today 2026-04-08
+python -m ingestion.run_sync --today 2026-04-08
 ```
 
-如果当前终端暂时还不能正常 `conda activate`，可以先用下面任一兜底命令继续生成输出：
+不传 `--today` 时会按当前日期同步。
 
-```powershell
-conda run -p C:\Users\giant\anaconda3 python .\scripts\update_theatre_calendar.py --today 2026-04-08
-```
-
-```powershell
-C:\Users\giant\anaconda3\python.exe .\scripts\update_theatre_calendar.py --today 2026-04-08
-```
-
-## 预览手机端页面
-
-为了让 `PWA`、本地存储和 `service worker` 正常工作，建议通过静态服务器预览，而不是直接双击 `html` 文件。
-
-如果你已经在用 VS Code / Cursor 的 Live Server，直接打开：
-
-- `output/index.html`
-
-如果你想用 Python 自带静态服务器：
+### 4. 启动后端 API
 
 ```powershell
 conda activate base
-python -m http.server 8000
+python -m uvicorn backend.app.main:app --reload
 ```
 
-然后访问：
+默认地址：
 
-- `http://127.0.0.1:8000/output/index.html`
+- API: <http://127.0.0.1:8000>
+- Docs: <http://127.0.0.1:8000/docs>
 
-## 页面说明
+### 5. 启动前端开发服务器
 
-- `月历`：默认首页，按月份和来源浏览排期，点击某一天看当日演出。
-- `我的想看`：用浏览器本地存储保存你标记过的剧目。
-- `最近变化`：展示剧目级的排期变化和票务变化。
-- `剧目详情页`：展示完整场次、票价、状态、卡司摘要和官方链接。
+```powershell
+cd .\frontend
+npm run dev
+```
 
-## 线上部署
+默认地址：
 
-仓库里已经带了 GitHub Pages 工作流：
+- <http://127.0.0.1:5173>
 
-- `.github/workflows/deploy-pages.yml`
+前端开发环境已经默认把 `/api` 代理到 `http://127.0.0.1:8000`。
 
-它会在以下时机重新生成输出并部署 `output/` 目录：
+## 环境配置
 
-- 手动触发
-- 每天定时触发
-- 推送到 `main` 或 `master`
+### 后端
 
-只要这个仓库连到 GitHub 并启用 Pages，就可以得到一个可直接在手机上打开的线上网址。
+参考：
 
-## 数据说明
+- [backend/.env.example](/C:/Users/giant/Documents/New%20project/backend/.env.example)
 
-- 国家大剧院数据来自官方检索页和官方票务详情接口。
-- 北京人艺数据来自官网公开剧目接口。
-- 如遇临时加场、调场、停售，请以对应官网详情页为准。
-- 卡司信息目前是自动提取的辅助字段，存在缺失或不完整的可能。
+当前实现里：
+
+- 生产目标数据库：`Postgres`
+- 本地开发默认数据库：`sqlite:///./backend/dev.db`
+
+这意味着你现在本地可以先不装 Postgres，就能把整套开发链路跑起来；等部署时再切到 Postgres。
+
+### 前端
+
+参考：
+
+- [frontend/.env.example](/C:/Users/giant/Documents/New%20project/frontend/.env.example)
+
+如果前后端不是同域部署，可以设置：
+
+```powershell
+VITE_API_BASE_URL=https://your-api-domain.com
+```
+
+## 新架构下的工作链路
+
+现在的标准开发链路是：
+
+1. 运行 `ingestion` 同步数据
+2. 数据写入数据库
+3. FastAPI 暴露 API
+4. React 前端调用 API 展示页面
+
+也就是说，前端以后不再直接依赖 `shows.json`，而是依赖 API。
+
+## 旧静态链路为什么还保留
+
+当前保留旧静态链路，是为了两个目的：
+
+1. 线上 GitHub Pages 旧页面还能继续用
+2. 新架构迁移期间，保留一个稳定兜底方案
+
+旧链路的核心入口仍然是：
+
+- [update_theatre_calendar.py](/C:/Users/giant/Documents/New%20project/scripts/update_theatre_calendar.py)
+
+当前它仍负责：
+
+- 抓取国家大剧院和北京人艺
+- 计算变化
+- 生成旧版静态页面
+
+同时，新 ingestion 也在复用它的抓取和变化算法，作为过渡期桥接方案。
+
+## 文档入口
+
+如果你想从“全局视角”理解项目，建议按这个顺序看：
+
+1. [README.md](/C:/Users/giant/Documents/New%20project/README.md)
+   看项目怎么跑、怎么开发
+2. [product-prd.md](/C:/Users/giant/Documents/New%20project/docs/product-prd.md)
+   看产品目标、用户痛点、数据源策略
+3. [project-strategy.md](/C:/Users/giant/Documents/New%20project/docs/project-strategy.md)
+   看整体战略、阶段路线和架构升级判断
+
+## 当前开发优先级
+
+当前最重要的不是继续在旧脚本上猛加功能，而是先把新架构打稳。
+
+推荐优先级：
+
+1. 稳定 API 和数据库模型
+2. 稳定 React 前端的 4 个核心页面
+3. 让 ingestion 与数据库同步更可靠
+4. 再开始接入新数据源和新功能
+
+## 日常开发 SOP
+
+### 看改动
+
+```powershell
+git status
+git diff
+```
+
+### 提交改动
+
+```powershell
+git add .
+git commit -m "写这次改动内容"
+git push
+```
+
+### 看最近历史
+
+```powershell
+git log --oneline --decorate -10
+```
+
+### 安全回滚
+
+```powershell
+git revert <commit_id>
+git push
+```
+
+优先使用 `git revert`，不要轻易使用高风险的 `git reset --hard`。
+
+## 基础验证命令
+
+### Python 语法检查
+
+```powershell
+python -m py_compile backend\app\config.py backend\app\database.py backend\app\models.py backend\app\main.py ingestion\legacy_adapter.py ingestion\run_sync.py
+```
+
+### 运行一次同步
+
+```powershell
+python -m ingestion.run_sync --today 2026-04-08
+```
+
+### 前端构建
+
+```powershell
+cd .\frontend
+npm run build
+```
+
+## 当前边界
+
+- 现在只自动抓取开放源，不处理公众号、小红书、群聊、闲鱼等闭源来源
+- `watchlist` 仍保存在浏览器本地，不做跨设备同步
+- 新全栈架构已能本地运行，但生产托管部署还未完全切换
+- GitHub Pages 旧站当前仍是线上主入口
+
+## 后续演进方向
+
+这轮重构完成后，下一阶段最适合做的是：
+
+- 提升变化模型
+- 接入票务平台
+- 补价格快照和价格变化
+- 设计半自动情报收集箱
+
+目标不是“做一个大而全的平台”，而是把它一步步做成一个每天真能替你省时间的个人观剧情报系统。
