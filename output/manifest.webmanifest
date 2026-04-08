@@ -1,0 +1,25 @@
+{
+  "name": "北京观剧决策台",
+  "short_name": "观剧决策台",
+  "description": "面向北京音乐剧和话剧爱好者的手机端购票决策台，帮你在月历里发现剧目、标记想看，并快速看到排期与票务变化。",
+  "start_url": "./index.html#/calendar",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5e8d2",
+  "theme_color": "#5c1424",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

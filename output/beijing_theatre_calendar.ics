@@ -1,0 +1,1043 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Codex//Beijing Theatre Mobile Planner//CN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:北京观剧决策台
+X-WR-TIMEZONE:Asia/Shanghai
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-03-31-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260331
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-01-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260401T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-01-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260401
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-02-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260402T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-02-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260402
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-03-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260403T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-04-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260404T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-04-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260404
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-05-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260405T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-05-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260405
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-06-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260406T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-06-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260406
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-08-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260408T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-08-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260408
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-09-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260409T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-09-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260409
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002326-6934@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260410T193000
+SUMMARY:枝叶关情·郑板桥 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580 / 480 / 380 / 280 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002326
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002326
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-10-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260410T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-10-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260410
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002326-7156@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260411T143000
+SUMMARY:枝叶关情·郑板桥 (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580 / 480 / 380 / 280 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002326
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002326
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002326-7157@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260411T193000
+SUMMARY:枝叶关情·郑板桥 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580 / 480 / 380 / 280 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002326
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002326
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-11-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260411T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-12-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260412T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-12-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260412
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2030842572352520193-2026-04-13-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260413T193000
+SUMMARY:霸王别姬 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：人艺小剧场\n票价：280元、180元 学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2030842572352520193
+LOCATION:人艺小剧场
+URL:https://www.bjry.com/#/performance/detail/2030842572352520193
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-13-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260413
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-14-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260414
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-15-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260415T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-15-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260415
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-16-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260416T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-17-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260417T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-17-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260417
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002311-6983@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260418T193000
+SUMMARY:邓世昌 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580(满3张打8折) / 500(满3张打8折) / 420 / 300 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002311
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002311
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-18-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260418T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2026949791385251841-2026-04-18-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260418
+SUMMARY:洋麻将
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2026949791385251841
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2026949791385251841
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002311-6993@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260419T143000
+SUMMARY:邓世昌 (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580(满3张打8折) / 500(满3张打8折) / 420 / 300 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002311
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002311
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-19-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260419T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-20-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260420T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002311-6987@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260421T193000
+SUMMARY:邓世昌 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580(满3张打8折) / 500(满3张打8折) / 420 / 300 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002311
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002311
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002311-6989@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260422T193000
+SUMMARY:邓世昌 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580(满3张打8折) / 500(满3张打8折) / 420 / 300 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002311
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002311
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-22-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260422T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002311-6990@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260423T193000
+SUMMARY:邓世昌 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580(满3张打8折) / 500(满3张打8折) / 420 / 300 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002311
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002311
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-23-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260423T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002311-6991@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260424T193000
+SUMMARY:邓世昌 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580(满3张打8折) / 500(满3张打8折) / 420 / 300 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002311
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002311
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-24-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260424T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002311-6988@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260425T193000
+SUMMARY:邓世昌 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580(满3张打8折) / 500(满3张打8折) / 420 / 300 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002311
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002311
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-25-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260425T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002311-6992@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260426T143000
+SUMMARY:邓世昌 (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：680 / 580(满3张打8折) / 500(满3张打8折) / 420 / 300 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002311
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002311
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-26-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260426T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2031922202530545666-2026-04-27-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260427T193000
+SUMMARY:我可怜的马拉特 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：北京人艺实验剧场\n票价：280元、120元，学生票价：60元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2031922202530545666
+LOCATION:北京人艺实验剧场
+URL:https://www.bjry.com/#/performance/detail/2031922202530545666
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002444-7204@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260429T193000
+SUMMARY:大宅门 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：880 / 680(满3张打8折) / 580(满3张打8折) / 480 / 320 / 200\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002444
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002444
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002415-7148@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260429T193000
+SUMMARY:收信快乐 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 小剧场\n票价：380 / 280 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002415
+LOCATION:国家大剧院 - 小剧场
+URL:https://wticket.chncpa.org/product.html?id=10002415
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2036648986937466882-2026-04-29-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260429T193000
+SUMMARY:风雪夜归人 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：首都剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2036648986937466882
+LOCATION:首都剧场
+URL:https://www.bjry.com/#/performance/detail/2036648986937466882
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002444-7205@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260430T193000
+SUMMARY:大宅门 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：880 / 680(满3张打8折) / 580(满3张打8折) / 480 / 320 / 200\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002444
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002444
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002415-7154@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260430T193000
+SUMMARY:收信快乐 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 小剧场\n票价：380 / 280 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002415
+LOCATION:国家大剧院 - 小剧场
+URL:https://wticket.chncpa.org/product.html?id=10002415
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2036648986937466882-2026-04-30-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260430T193000
+SUMMARY:风雪夜归人 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：首都剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2036648986937466882
+LOCATION:首都剧场
+URL:https://www.bjry.com/#/performance/detail/2036648986937466882
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-04-30-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260430
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002425-7170@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260501T143000
+SUMMARY:浮士德 (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：北京艺术中心 - 戏剧场\n票价：680(早鸟8折) / 580(早鸟8折) / 480(早鸟8折) / 280 / 180 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002425
+LOCATION:北京艺术中心 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002425
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002444-7206@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260501T193000
+SUMMARY:大宅门 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：880 / 680(满3张打8折) / 580(满3张打8折) / 480 / 320 / 200\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002444
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002444
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002415-7155@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260501T193000
+SUMMARY:收信快乐 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 小剧场\n票价：380 / 280 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002415
+LOCATION:国家大剧院 - 小剧场
+URL:https://wticket.chncpa.org/product.html?id=10002415
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2036648986937466882-2026-05-01-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260501T193000
+SUMMARY:风雪夜归人 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：首都剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2036648986937466882
+LOCATION:首都剧场
+URL:https://www.bjry.com/#/performance/detail/2036648986937466882
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-01-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260501
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002425-7176@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260502T143000
+SUMMARY:浮士德 (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：北京艺术中心 - 戏剧场\n票价：680(早鸟8折) / 580(早鸟8折) / 480(早鸟8折) / 280 / 180 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002425
+LOCATION:北京艺术中心 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002425
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002444-7207@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260502T193000
+SUMMARY:大宅门 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：880 / 680(满3张打8折) / 580(满3张打8折) / 480 / 320 / 200\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002444
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002444
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002442-7171@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260502T193000
+SUMMARY:狂飙 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：音乐剧\n剧场：北京艺术中心 - 歌剧院\n票价：880 / 680(早鸟7折) / 480(早鸟7折) / 280 / 180 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002442
+LOCATION:北京艺术中心 - 歌剧院
+URL:https://wticket.chncpa.org/product.html?id=10002442
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002415-7153@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260502T193000
+SUMMARY:收信快乐 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 小剧场\n票价：380 / 280 / 180\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002415
+LOCATION:国家大剧院 - 小剧场
+URL:https://wticket.chncpa.org/product.html?id=10002415
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2036648986937466882-2026-05-02-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260502T193000
+SUMMARY:风雪夜归人 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：首都剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2036648986937466882
+LOCATION:首都剧场
+URL:https://www.bjry.com/#/performance/detail/2036648986937466882
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-02-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260502
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002442-7198@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260503T140000
+SUMMARY:狂飙 (14:00)
+DESCRIPTION:来源：国家大剧院\n类型：音乐剧\n剧场：北京艺术中心 - 歌剧院\n票价：880 / 680(早鸟7折) / 480(早鸟7折) / 280 / 180 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002442
+LOCATION:北京艺术中心 - 歌剧院
+URL:https://wticket.chncpa.org/product.html?id=10002442
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002425-7175@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260503T143000
+SUMMARY:浮士德 (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：北京艺术中心 - 戏剧场\n票价：680(早鸟8折) / 580(早鸟8折) / 480(早鸟8折) / 280 / 180 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002425
+LOCATION:北京艺术中心 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002425
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002444-7208@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260503T193000
+SUMMARY:大宅门 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：880 / 680(满3张打8折) / 580(满3张打8折) / 480 / 320 / 200\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002444
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002444
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002442-7199@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260503T193000
+SUMMARY:狂飙 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：音乐剧\n剧场：北京艺术中心 - 歌剧院\n票价：880 / 680(早鸟7折) / 480(早鸟7折) / 280 / 180 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002442
+LOCATION:北京艺术中心 - 歌剧院
+URL:https://wticket.chncpa.org/product.html?id=10002442
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2036648986937466882-2026-05-03-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260503T193000
+SUMMARY:风雪夜归人 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：首都剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2036648986937466882
+LOCATION:首都剧场
+URL:https://www.bjry.com/#/performance/detail/2036648986937466882
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-03-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260503
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002442-7200@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260504T193000
+SUMMARY:狂飙 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：音乐剧\n剧场：北京艺术中心 - 歌剧院\n票价：880 / 680(早鸟7折) / 480(早鸟7折) / 280 / 180 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002442
+LOCATION:北京艺术中心 - 歌剧院
+URL:https://wticket.chncpa.org/product.html?id=10002442
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2036648986937466882-2026-05-05-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260505T193000
+SUMMARY:风雪夜归人 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：首都剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2036648986937466882
+LOCATION:首都剧场
+URL:https://www.bjry.com/#/performance/detail/2036648986937466882
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-05-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260505
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2036648986937466882-2026-05-06-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260506T193000
+SUMMARY:风雪夜归人 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：首都剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2036648986937466882
+LOCATION:首都剧场
+URL:https://www.bjry.com/#/performance/detail/2036648986937466882
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-06-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260506
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2036648986937466882-2026-05-07-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260507T193000
+SUMMARY:风雪夜归人 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：首都剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2036648986937466882
+LOCATION:首都剧场
+URL:https://www.bjry.com/#/performance/detail/2036648986937466882
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-07-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260507
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2036648986937466882-2026-05-08-19:30@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260508T193000
+SUMMARY:风雪夜归人 (19:30)
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：首都剧场\n票价：680元、580元、480元、380元、280元、180元、80元 学生票价：40元（凭本人学生证入场)\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2036648986937466882
+LOCATION:首都剧场
+URL:https://www.bjry.com/#/performance/detail/2036648986937466882
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002454-7220@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260508T193000
+SUMMARY:都是龙袍惹的祸 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：800 / 600 / 520 / 450 / 320 / 200\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002454
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002454
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-08-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260508
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002327-7031@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260509T193000
+SUMMARY:开心聊斋·三生PLUS (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：北京艺术中心 - 戏剧场\n票价：500(早鸟7折) / 400(早鸟7折) / 350(早鸟7折) / 280(早鸟7折) / 180(早鸟7折) / 80(早鸟7折)\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002327
+LOCATION:北京艺术中心 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002327
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002454-7222@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260509T193000
+SUMMARY:都是龙袍惹的祸 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：800 / 600 / 520 / 450 / 320 / 200\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002454
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002454
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-09-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260509
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002327-7033@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260510T143000
+SUMMARY:开心聊斋·三生PLUS (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：北京艺术中心 - 戏剧场\n票价：500(第二张半价) / 400(第二张半价) / 350(第二张半价) / 280(第二张半价) / 180(第二张半价) / 80(第二张半价)\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002327
+LOCATION:北京艺术中心 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002327
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002454-7223@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260510T143000
+SUMMARY:都是龙袍惹的祸 (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：800 / 600 / 520 / 450 / 320 / 200\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002454
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002454
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-10-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260510
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-12-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260512
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-13-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260513
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-14-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260514
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-15-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260515
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002362-7188@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260516T160000
+SUMMARY:不可能的秘密 魔术管理局·第一课 (16:00)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：北京艺术中心 - 绿心露天剧场\n票价：160(早鸟7折) / 80(早鸟7折)\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002362
+LOCATION:北京艺术中心 - 绿心露天剧场
+URL:https://wticket.chncpa.org/product.html?id=10002362
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-16-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260516
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002362-7190@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260517T160000
+SUMMARY:不可能的秘密 魔术管理局·第一课 (16:00)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：北京艺术中心 - 绿心露天剧场\n票价：160(早鸟7折) / 80(早鸟7折)\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002362
+LOCATION:北京艺术中心 - 绿心露天剧场
+URL:https://wticket.chncpa.org/product.html?id=10002362
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-17-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260517
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-19-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260519
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-20-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260520
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-21-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260521
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002351-7118@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260522T193000
+SUMMARY:江/云·之/间 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：1280 / 1080(满3张打8折) / 880(满3张打8折) / 680 / 480 / 280\n状态：即将开票\n详情：https://wticket.chncpa.org/product.html?id=10002351
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002351
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-22-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260522
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002351-7123@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260523T193000
+SUMMARY:江/云·之/间 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：1280 / 1080(满3张打8折) / 880(满3张打8折) / 680 / 480 / 280\n状态：即将开票\n详情：https://wticket.chncpa.org/product.html?id=10002351
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002351
+END:VEVENT
+BEGIN:VEVENT
+UID:bjry-2039535540190126082-2026-05-23-allday@codex.local
+DTSTAMP:20260408T231200
+DTSTART;VALUE=DATE:20260523
+SUMMARY:翡翠城
+DESCRIPTION:来源：北京人民艺术剧院\n类型：话剧\n剧场：曹禺剧场\n票价：680元、480元、280元、180元 学生票价：40元（凭本人学生证入场）\n状态：售票中\n详情：https://www.bjry.com/#/performance/detail/2039535540190126082
+LOCATION:曹禺剧场
+URL:https://www.bjry.com/#/performance/detail/2039535540190126082
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002351-7122@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260524T193000
+SUMMARY:江/云·之/间 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：1280 / 1080(满3张打8折) / 880(满3张打8折) / 680 / 480 / 280\n状态：即将开票\n详情：https://wticket.chncpa.org/product.html?id=10002351
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002351
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002455-7226@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260529T193000
+SUMMARY:小飞侠彼得·潘 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：480 / 380(满3张打8折) / 320(满3张打8折) / 260 / 150 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002455
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002455
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002361-7099@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260530T143000
+SUMMARY:决战凤凰谷 (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：北京艺术中心 - 歌剧院\n票价：480(早鸟7折) / 320(早鸟7折) / 240(早鸟7折) / 180(早鸟7折) / 120(早鸟7折) / 60(早鸟7折)\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002361
+LOCATION:北京艺术中心 - 歌剧院
+URL:https://wticket.chncpa.org/product.html?id=10002361
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002455-7231@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260530T193000
+SUMMARY:小飞侠彼得·潘 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：480 / 380(满3张打8折) / 320(满3张打8折) / 260 / 150 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002455
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002455
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002455-7232@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260531T143000
+SUMMARY:小飞侠彼得·潘 (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：480 / 380(满3张打8折) / 320(满3张打8折) / 260 / 150 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002455
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002455
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002361-7112@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260531T143000
+SUMMARY:决战凤凰谷 (14:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：北京艺术中心 - 歌剧院\n票价：480(早鸟7折) / 320(早鸟7折) / 240(早鸟7折) / 180(早鸟7折) / 120(早鸟7折) / 60(早鸟7折)\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002361
+LOCATION:北京艺术中心 - 歌剧院
+URL:https://wticket.chncpa.org/product.html?id=10002361
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002455-7230@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260601T193000
+SUMMARY:小飞侠彼得·潘 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：480 / 380(满3张打8折) / 320(满3张打8折) / 260 / 150 / 80\n状态：售票中\n详情：https://wticket.chncpa.org/product.html?id=10002455
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002455
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002409-7236@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260625T193000
+SUMMARY:三姐妹 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：980 / 780(满3张打8折) / 580(满3张打8折) / 480 / 380 / 280\n状态：即将开票\n详情：https://wticket.chncpa.org/product.html?id=10002409
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002409
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002409-7251@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260626T193000
+SUMMARY:三姐妹 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：980 / 780(满3张打8折) / 580(满3张打8折) / 480 / 380 / 280\n状态：即将开票\n详情：https://wticket.chncpa.org/product.html?id=10002409
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002409
+END:VEVENT
+BEGIN:VEVENT
+UID:ncpa-10002409-7250@codex.local
+DTSTAMP:20260408T231200
+DTSTART:20260627T193000
+SUMMARY:三姐妹 (19:30)
+DESCRIPTION:来源：国家大剧院\n类型：话剧\n剧场：国家大剧院 - 戏剧场\n票价：980 / 780(满3张打8折) / 580(满3张打8折) / 480 / 380 / 280\n状态：即将开票\n详情：https://wticket.chncpa.org/product.html?id=10002409
+LOCATION:国家大剧院 - 戏剧场
+URL:https://wticket.chncpa.org/product.html?id=10002409
+END:VEVENT
+END:VCALENDAR
