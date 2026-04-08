@@ -34,7 +34,13 @@ jobs:
           python-version: "3.13"
 
       - name: Generate mobile planner outputs
+        id: generate
+        continue-on-error: true
         run: python scripts/update_theatre_calendar.py
+
+      - name: Reuse committed output if live fetch fails
+        if: ${{ steps.generate.outcome == 'failure' }}
+        run: echo "Live data fetch failed on the GitHub runner. Deploying the committed output directory instead."
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
