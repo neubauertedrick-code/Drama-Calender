@@ -113,6 +113,24 @@ class PriceSnapshot(Base):
     raw_payload: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class Signal(Base):
+    __tablename__ = "signals"
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    show_id: Mapped[str | None] = mapped_column(String(120), index=True, nullable=True)
+    source_type: Mapped[str] = mapped_column(String(80), index=True)
+    source_name: Mapped[str] = mapped_column(String(120), index=True)
+    channel: Mapped[str] = mapped_column(String(80), index=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    url: Mapped[str] = mapped_column(Text, default="")
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    credibility_level: Mapped[str] = mapped_column(String(40), default="official")
+    match_status: Mapped[str] = mapped_column(String(40), default="unmatched", index=True)
+    raw_payload: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
 class SyncRun(Base):
     __tablename__ = "sync_runs"
 

@@ -119,6 +119,21 @@ export type PriceSnapshotItem = {
   short_title: string;
 };
 
+export type SignalItem = {
+  id: string;
+  show_id: string | null;
+  source_type: string;
+  source_name: string;
+  channel: string;
+  title: string;
+  summary: string;
+  url: string;
+  captured_at: string;
+  published_at: string | null;
+  credibility_level: string;
+  match_status: string;
+};
+
 export type DaySummary = {
   date: string;
   event_count: number;
@@ -150,12 +165,19 @@ export type ShowDetailResponse = {
   events: EventItem[];
   changes: ChangeItem[];
   price_snapshots: PriceSnapshotItem[];
+  signals: SignalItem[];
 };
 
 export type ChangesResponse = {
   generated_at: string;
   generated_at_label: string;
   changes: ChangeItem[];
+};
+
+export type SignalsResponse = {
+  generated_at: string;
+  generated_at_label: string;
+  signals: SignalItem[];
 };
 
 export type ThemeId =

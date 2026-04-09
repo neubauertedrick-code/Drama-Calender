@@ -8,7 +8,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from ingestion.common import APP_DESCRIPTION, APP_TITLE, NOTES, SOURCE_OPTIONS, sort_key
-from ..models import Change, Event, PriceSnapshot, Show, Source, SyncRun
+from ..models import Change, Event, PriceSnapshot, Show, Signal, Source, SyncRun
 
 
 def empty_payload() -> dict[str, Any]:
@@ -33,6 +33,7 @@ def empty_payload() -> dict[str, Any]:
         "shows": [],
         "events": [],
         "changes": [],
+        "signals": [],
     }
 
 
@@ -177,6 +178,33 @@ def build_price_snapshots_for_show(db: Session, show_id: str, *, limit: int = 50
     return snapshots
 
 
+def _serialize_signal(row: Signal) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "show_id": row.show_id,
+        "source_type": row.source_type,
+        "source_name": row.source_name,
+        "channel": row.channel,
+        "title": row.title,
+        "summary": row.summary,
+        "url": row.url,
+        "captured_at": row.captured_at.isoformat() if row.captured_at else "",
+        "published_at": row.published_at.isoformat() if row.published_at else None,
+        "credibility_level": row.credibility_level,
+        "match_status": row.match_status,
+    }
+
+
+def build_signals_for_show(db: Session, show_id: str, *, limit: int = 20) -> list[dict[str, Any]]:
+    rows = db.execute(
+        select(Signal)
+        .where(Signal.show_id == show_id, Signal.match_status == "matched")
+        .order_by(Signal.published_at.desc(), Signal.captured_at.desc(), Signal.title.asc())
+        .limit(limit)
+    ).scalars().all()
+    return [_serialize_signal(row) for row in rows]
+
+
 def build_meta_response(db: Session) -> dict[str, Any]:
     payload = get_latest_payload(db)
     latest_sync = get_latest_sync(db)
@@ -319,6 +347,7 @@ def build_show_detail_response(db: Session, show_id: str) -> dict[str, Any] | No
         "events": [_serialize_raw_payload(row.raw_payload) for row in event_rows],
         "changes": [_serialize_raw_payload(row.raw_payload) for row in change_rows],
         "price_snapshots": build_price_snapshots_for_show(db, show_id),
+        "signals": build_signals_for_show(db, show_id),
     }
 
 
@@ -351,4 +380,41 @@ def build_changes_response(
         "generated_at": generated_at,
         "generated_at_label": generated_at_label,
         "changes": changes,
+    }
+
+
+def build_signals_response(
+    db: Session,
+    *,
+    show_id: str | None = None,
+    source_type: str | None = None,
+    channel: str | None = None,
+    source_name: str | None = None,
+    match_status: str | None = "matched",
+    limit: int = 50,
+) -> dict[str, Any]:
+    payload = get_latest_payload(db)
+    latest_success = get_latest_successful_sync(db)
+    generated_at, generated_at_label = _format_generated_at(latest_success, payload)
+
+    query = select(Signal)
+    if show_id:
+        query = query.where(Signal.show_id == show_id)
+    if source_type:
+        query = query.where(Signal.source_type == source_type)
+    if channel:
+        query = query.where(Signal.channel == channel)
+    if source_name:
+        query = query.where(Signal.source_name == source_name)
+    if match_status:
+        query = query.where(Signal.match_status == match_status)
+
+    rows = db.execute(
+        query.order_by(Signal.published_at.desc(), Signal.captured_at.desc(), Signal.title.asc()).limit(limit)
+    ).scalars().all()
+
+    return {
+        "generated_at": generated_at,
+        "generated_at_label": generated_at_label,
+        "signals": [_serialize_signal(row) for row in rows],
     }

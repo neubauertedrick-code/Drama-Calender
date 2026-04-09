@@ -10,6 +10,47 @@
 
 ## 2026-04-09
 
+### 官方动态 Signal 主链落地
+
+本轮把系统从“只看结构化场次和票务摘要”推进到了“场次 + 官方动态 Signal”双主线。
+
+核心变化：
+
+- `backend/app/models.py`
+  - 新增 `Signal` 表，承载官方动态与后续多源情报证据
+  - `show_id` 允许为空，未匹配信号不会丢失
+- `ingestion/common.py`
+  - 新增 `FetchedSignal`
+  - 增加信号摘要、发布时间解析、稳定 ID 生成、Playwright 兜底抓取等通用工具
+- `ingestion/sources/ncpa_signals.py`
+  - 接入国家大剧院官方资讯页
+- `ingestion/sources/bjry_signals.py`
+  - 接入北京人艺官方文章 API 与详情补全
+- `ingestion/sources/tqpac_signals.py`
+  - 接入天桥艺术中心官网首页布局流，并保留 Playwright 兜底
+- `ingestion/pipeline.py`
+  - 同时处理 `events + signals + changes`
+  - 新增 `source_update` 变化生成逻辑
+  - 新信号只在首次发现且成功匹配剧目时生成摘要，重复同步不会重复刷出同一批变化
+- `backend/app/services/sync_service.py`
+  - `Signal` 改为按 `id` upsert
+  - 同步前读取既有信号集合，作为 `source_update` 的去重基线
+- `backend/app/services/query_service.py`
+  - 新增剧目详情 `signals`
+  - 新增 `GET /api/signals` 的查询与筛选能力
+- `backend/app/routers/signals.py`
+  - 暴露 `/api/signals`
+- `frontend/src/types.ts`
+  - 补充 `SignalItem`、`SignalsResponse`
+  - `ShowDetailResponse` 增加 `signals`
+
+当前结果：
+
+- 第二次连续 sync 后，`signals` 保持去重，`source_update` 不会重复生成
+- 系统已接入首批 3 个 `official_closed` 官方动态源
+- `GET /api/shows/{show_id}` 已可同时返回 `events + changes + price_snapshots + signals`
+- `GET /api/signals` 已支持按 `show_id / source_type / channel / source_name / match_status / limit` 查询
+
 ### 价格快照历史化与票务变化数据库化
 
 本轮把“票务变化”从一次性 payload 比对，推进到了真正可追溯的数据库快照能力。

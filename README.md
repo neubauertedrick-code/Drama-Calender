@@ -67,6 +67,7 @@
 - SQLite 本地开发数据库已接通
 - 已建立 `ingestion/sources/*` 作为官方抓取入口
 - 已建立独立的 `ingestion/pipeline.py` 负责标准化、聚合与变化计算
+- 已建立 `Signal` 数据层，用于承载官方动态和后续多源情报证据
 - 已提供基础 API：
   - `GET /api/health`
   - `GET /api/meta`
@@ -74,7 +75,13 @@
   - `GET /api/shows`
   - `GET /api/shows/:show_id`
   - `GET /api/changes`
+  - `GET /api/signals`
   - `POST /api/sync/run`
+- 已跑通第一阶段官方动态主链：
+  - `NCPA` 官方资讯页
+  - `北京人艺` 官方文章 API
+  - `天桥艺术中心` 官网首页布局流
+- 已支持 `source_update` 变化摘要，并在剧目详情中返回 `signals + price_snapshots`
 - 前端已迁移出 4 个核心页面：
   - `/calendar`
   - `/watchlist`
@@ -88,6 +95,12 @@
 ```powershell
 conda activate base
 python -m pip install -r backend\requirements.txt
+```
+
+如需启用 `Playwright` 兜底抓取，请额外安装浏览器：
+
+```powershell
+python -m playwright install chromium
 ```
 
 ### 2. 安装前端依赖
@@ -245,13 +258,19 @@ git push
 ### Python 语法检查
 
 ```powershell
-python -m py_compile backend\app\config.py backend\app\database.py backend\app\models.py backend\app\main.py backend\app\services\query_service.py backend\app\services\sync_service.py ingestion\common.py ingestion\pipeline.py ingestion\run_sync.py ingestion\sources\__init__.py ingestion\sources\ncpa.py ingestion\sources\bjry.py
+python -m py_compile backend\app\config.py backend\app\database.py backend\app\models.py backend\app\main.py backend\app\routers\signals.py backend\app\services\query_service.py backend\app\services\sync_service.py ingestion\common.py ingestion\pipeline.py ingestion\run_sync.py ingestion\sources\__init__.py ingestion\sources\ncpa.py ingestion\sources\bjry.py ingestion\sources\ncpa_signals.py ingestion\sources\bjry_signals.py ingestion\sources\tqpac_signals.py
 ```
 
 ### 运行一次同步
 
 ```powershell
 python -m ingestion.run_sync --today 2026-04-08
+```
+
+### 查看最近官方动态
+
+```powershell
+curl http://127.0.0.1:8000/api/signals
 ```
 
 ### 前端构建
@@ -263,7 +282,9 @@ npm run build
 
 ## 当前边界
 
-- 现在只自动抓取开放源，不处理公众号、小红书、群聊、闲鱼等闭源来源
+- 现在已经接入 `official_open` 场次源和第一批 `official_closed` 官方动态源，但还没有接入真实的大麦 / 猫眼采集器
+- `ticketing_platform` 和 `social_signal` 目前只完成了模型与接口预留，还没有落真实采集器
+- 未匹配到剧目的 `Signal` 会保留在数据库里，作为后续规则完善和人工校对的情报箱
 - `watchlist` 仍保存在浏览器本地，不做跨设备同步
 - 新全栈架构已能本地运行，但生产托管部署还未完全切换
 - GitHub Pages 旧站当前仍是线上主入口
@@ -274,7 +295,7 @@ npm run build
 
 - 提升变化模型
 - 接入票务平台
-- 补价格快照和价格变化
-- 设计半自动情报收集箱
+- 扩大官方动态覆盖面并提升 `Signal` 匹配质量
+- 搭建社交情报收集箱和半自动校对能力
 
 目标不是“做一个大而全的平台”，而是把它一步步做成一个每天真能替你省时间的个人观剧情报系统。

@@ -11,7 +11,12 @@ from .common import (
     APP_TITLE,
     CHANGE_HISTORY_LIMIT,
     NOTES,
+    SIGNAL_MATCH_STATUS_MATCHED,
+    SIGNAL_MATCH_STATUS_UNMATCHED,
     SOURCE_OPTIONS,
+    SOURCE_TYPE_OFFICIAL_CLOSED,
+    SOURCE_TYPE_OFFICIAL_OPEN,
+    SOURCE_TYPE_TICKETING_PLATFORM,
     TZ,
     clean_spaces,
     dedupe_preserve_order,
@@ -20,15 +25,23 @@ from .common import (
     extract_cast_text,
     extract_short_title,
     normalize_compare_text,
+    normalize_match_text,
     previous_event_ids,
     pretty_event_slot,
+    signal_sort_key,
     sort_key,
     summarize_prices,
     summarize_slot_labels,
     summarize_status,
     to_event_iso,
 )
-from .sources import fetch_bjry_events, fetch_ncpa_events
+from .sources import (
+    fetch_bjry_events,
+    fetch_bjry_signals,
+    fetch_ncpa_events,
+    fetch_ncpa_signals,
+    fetch_tqpac_signals,
+)
 
 
 def enrich_events(events: list[dict[str, Any]]) -> None:
@@ -38,6 +51,25 @@ def enrich_events(events: list[dict[str, Any]]) -> None:
         event["description"] = clean_spaces(event.get("description") or "")
         event["cast_text"] = extract_cast_text(event["title"], event["description"])
         event["starts_at"] = to_event_iso(event["date"], event.get("time"))
+
+
+def enrich_signals(signals: list[dict[str, Any]], generated_at: datetime) -> list[dict[str, Any]]:
+    deduped: dict[str, dict[str, Any]] = {}
+    for signal in signals:
+        signal["title"] = clean_spaces(signal.get("title") or "")
+        signal["summary"] = clean_spaces(signal.get("summary") or "")
+        signal["url"] = clean_spaces(signal.get("url") or "")
+        signal["captured_at"] = signal.get("captured_at") or generated_at.isoformat()
+        signal["source_type"] = signal.get("source_type") or SOURCE_TYPE_OFFICIAL_CLOSED
+        signal["credibility_level"] = signal.get("credibility_level") or "official"
+        signal["match_status"] = signal.get("match_status") or SIGNAL_MATCH_STATUS_UNMATCHED
+        signal["raw_payload"] = dict(signal.get("raw_payload") or {})
+        signal_id = signal.get("id")
+        if signal_id and signal["title"] and signal["url"]:
+            deduped.setdefault(signal_id, signal)
+    items = list(deduped.values())
+    items.sort(key=signal_sort_key, reverse=True)
+    return items
 
 
 def mark_new_items(events: list[dict[str, Any]], known_ids: set[str]) -> None:
@@ -85,6 +117,66 @@ def _group_events_by_show(events: list[dict[str, Any]]) -> dict[str, list[dict[s
     for show_events in grouped.values():
         show_events.sort(key=sort_key)
     return grouped
+
+
+def _build_show_metadata(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    metadata: dict[str, dict[str, Any]] = {}
+    for show_id, show_events in _group_events_by_show(events).items():
+        anchor = show_events[0]
+        titles = dedupe_preserve_order(
+            [
+                anchor.get("title") or "",
+                anchor.get("short_title") or "",
+            ]
+        )
+        metadata[show_id] = {
+            "show_id": show_id,
+            "title": anchor["title"],
+            "short_title": anchor["short_title"],
+            "source": anchor["source"],
+            "source_key": anchor["source_key"],
+            "poster_url": anchor["poster_url"],
+            "titles": titles,
+        }
+    return metadata
+
+
+def match_signals_to_shows(signals: list[dict[str, Any]], events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    show_metadata = _build_show_metadata(events)
+    title_candidates: list[tuple[str, str]] = []
+    for show_id, meta in show_metadata.items():
+        for value in meta["titles"]:
+            normalized = normalize_match_text(value)
+            if len(normalized) >= 2:
+                title_candidates.append((normalized, show_id))
+    title_candidates.sort(key=lambda item: len(item[0]), reverse=True)
+
+    for signal in signals:
+        raw_payload = dict(signal.get("raw_payload") or {})
+        explicit_show_id = raw_payload.get("show_id")
+        candidate_show_ids: list[str] = []
+
+        if explicit_show_id and explicit_show_id in show_metadata:
+            candidate_show_ids = [explicit_show_id]
+        else:
+            haystack = normalize_match_text(" ".join([signal.get("title") or "", signal.get("summary") or ""]))
+            for candidate_title, show_id in title_candidates:
+                if candidate_title and candidate_title in haystack:
+                    candidate_show_ids.append(show_id)
+            candidate_show_ids = list(dict.fromkeys(candidate_show_ids))
+
+        raw_payload["candidate_show_ids"] = candidate_show_ids
+        signal["raw_payload"] = raw_payload
+
+        if len(candidate_show_ids) == 1:
+            signal["show_id"] = candidate_show_ids[0]
+            signal["match_status"] = SIGNAL_MATCH_STATUS_MATCHED
+        else:
+            signal["show_id"] = None
+            signal["match_status"] = SIGNAL_MATCH_STATUS_UNMATCHED
+
+    signals.sort(key=signal_sort_key, reverse=True)
+    return signals
 
 
 def build_schedule_changes(
@@ -219,6 +311,45 @@ def build_ticketing_changes(
     return current_changes
 
 
+def build_source_update_changes(
+    signals: list[dict[str, Any]],
+    previous_signal_ids: set[str] | None,
+    events: list[dict[str, Any]],
+    generated_at: datetime,
+) -> list[dict[str, Any]]:
+    show_metadata = _build_show_metadata(events)
+    previous_signal_ids = previous_signal_ids or set()
+    changes: list[dict[str, Any]] = []
+
+    for signal in signals:
+        signal_id = signal.get("id") or ""
+        show_id = signal.get("show_id")
+        if signal_id in previous_signal_ids or not show_id or signal.get("match_status") != SIGNAL_MATCH_STATUS_MATCHED:
+            continue
+
+        meta = show_metadata.get(show_id)
+        if not meta:
+            continue
+
+        prefix = "平台动态更新" if signal.get("source_type") == SOURCE_TYPE_TICKETING_PLATFORM else "官方动态更新"
+        changes.append(
+            make_change_entry(
+                show_id=show_id,
+                show_title=meta["title"],
+                show_short_title=meta["short_title"],
+                show_source=meta["source"],
+                show_poster_url=meta["poster_url"],
+                change_type="source_update",
+                label="动态更新",
+                summary=f"{prefix}：{signal.get('title') or ''}",
+                detected_at=generated_at,
+            )
+        )
+
+    changes.sort(key=lambda item: (item["detected_at"], item["show_short_title"]), reverse=True)
+    return changes
+
+
 def merge_change_history(
     previous_payload: dict[str, Any] | None,
     current_changes: list[dict[str, Any]],
@@ -296,8 +427,10 @@ def build_payload(
     events: list[dict[str, Any]],
     shows: list[dict[str, Any]],
     changes: list[dict[str, Any]],
+    signals: list[dict[str, Any]],
     current_changes: list[dict[str, Any]],
     generated_at: datetime,
+    notes: list[str],
 ) -> dict[str, Any]:
     months = sorted({event["date"][:7] for event in events})
     by_source: dict[str, int] = defaultdict(int)
@@ -323,34 +456,67 @@ def build_payload(
             "by_genre": dict(by_genre),
         },
         "months": months,
-        "notes": NOTES,
+        "notes": notes,
         "shows": shows,
         "events": events,
         "changes": changes,
+        "signals": signals,
     }
+
+
+def _collect_items(label: str, fetcher: Any) -> tuple[list[Any], str | None]:
+    try:
+        return list(fetcher()), None
+    except Exception as exc:
+        return [], f"{label} 同步失败：{exc.__class__.__name__}"
 
 
 def run_pipeline(
     *,
     previous_payload: dict[str, Any] | None = None,
     previous_ticketing_state_by_event: dict[str, dict[str, Any]] | None = None,
+    previous_signal_ids: set[str] | None = None,
     today: str | None = None,
 ) -> dict[str, Any]:
     today_value = datetime.now(TZ).date()
     if today:
         today_value = datetime.strptime(today, "%Y-%m-%d").date()
 
-    fetched_events = fetch_ncpa_events(today_value) + fetch_bjry_events(today_value)
+    notes = list(NOTES)
+
+    ncpa_events, note = _collect_items("国家大剧院开放源", lambda: fetch_ncpa_events(today_value))
+    if note:
+        notes.append(note)
+    bjry_events, note = _collect_items("北京人艺开放源", lambda: fetch_bjry_events(today_value))
+    if note:
+        notes.append(note)
+
+    fetched_events = ncpa_events + bjry_events
     events = [dict(event) for event in fetched_events]
     events.sort(key=sort_key)
     enrich_events(events)
     mark_new_items(events, previous_event_ids(previous_payload))
 
     generated_at = datetime.now(TZ).replace(second=0, microsecond=0)
+    ncpa_signals, note = _collect_items("国家大剧院官方动态", fetch_ncpa_signals)
+    if note:
+        notes.append(note)
+    bjry_signals, note = _collect_items("北京人艺官方动态", fetch_bjry_signals)
+    if note:
+        notes.append(note)
+    tqpac_signals, note = _collect_items("天桥艺术中心官网动态", fetch_tqpac_signals)
+    if note:
+        notes.append(note)
+
+    fetched_signals = ncpa_signals + bjry_signals + tqpac_signals
+    signals = enrich_signals([dict(signal) for signal in fetched_signals], generated_at)
+    signals = match_signals_to_shows(signals, events)
+
     schedule_changes = build_schedule_changes(events, previous_payload, generated_at)
     ticketing_changes = build_ticketing_changes(events, previous_ticketing_state_by_event, generated_at)
+    source_update_changes = build_source_update_changes(signals, previous_signal_ids, events, generated_at)
     current_changes = sorted(
-        schedule_changes + ticketing_changes,
+        schedule_changes + ticketing_changes + source_update_changes,
         key=lambda item: (item["detected_at"], item["show_short_title"]),
         reverse=True,
     )
@@ -360,8 +526,10 @@ def run_pipeline(
         events=events,
         shows=shows,
         changes=changes,
+        signals=signals,
         current_changes=current_changes,
         generated_at=generated_at,
+        notes=notes,
     )
     show_source_keys = {show["id"]: show.get("source_key", "") for show in payload["shows"]}
     for change in payload["changes"]:

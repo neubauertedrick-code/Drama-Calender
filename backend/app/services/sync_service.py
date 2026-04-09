@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ingestion.pipeline import run_pipeline
-from ..models import Change, Event, PriceSnapshot, Show, Source, SyncRun
+from ..models import Change, Event, PriceSnapshot, Show, Signal, Source, SyncRun
 
 
 def _parse_iso_datetime(value: str | None) -> datetime | None:
@@ -44,6 +44,10 @@ def _build_previous_ticketing_state_by_event(db: Session) -> dict[str, dict[str,
     return previous_state_by_event
 
 
+def _build_existing_signal_ids(db: Session) -> set[str]:
+    return {row[0] for row in db.query(Signal.id).all() if row and row[0]}
+
+
 def run_sync(db: Session, *, today: str | None = None) -> SyncRun:
     sync_run = SyncRun(status="running", started_at=datetime.now().astimezone())
     db.add(sync_run)
@@ -58,11 +62,13 @@ def run_sync(db: Session, *, today: str | None = None) -> SyncRun:
     )
     previous_payload = previous_success.payload_json if previous_success else None
     previous_ticketing_state_by_event = _build_previous_ticketing_state_by_event(db)
+    previous_signal_ids = _build_existing_signal_ids(db)
 
     try:
         payload = run_pipeline(
             previous_payload=previous_payload,
             previous_ticketing_state_by_event=previous_ticketing_state_by_event,
+            previous_signal_ids=previous_signal_ids,
             today=today,
         )
         snapshot_captured_at = datetime.now().astimezone().replace(microsecond=0)
@@ -193,5 +199,40 @@ def _replace_snapshot_tables(db: Session, payload: dict[str, Any], *, snapshot_c
                 raw_payload=change,
             )
         )
+
+    for signal in payload.get("signals", []):
+        existing = db.get(Signal, signal["id"])
+        if existing:
+            existing.show_id = signal.get("show_id")
+            existing.source_type = signal.get("source_type") or ""
+            existing.source_name = signal.get("source_name") or ""
+            existing.channel = signal.get("channel") or ""
+            existing.title = signal.get("title") or ""
+            existing.summary = signal.get("summary") or ""
+            existing.url = signal.get("url") or ""
+            existing.captured_at = snapshot_captured_at
+            existing.published_at = _parse_iso_datetime(signal.get("published_at"))
+            existing.credibility_level = signal.get("credibility_level") or "official"
+            existing.match_status = signal.get("match_status") or "unmatched"
+            existing.raw_payload = signal
+            db.add(existing)
+        else:
+            db.add(
+                Signal(
+                    id=signal["id"],
+                    show_id=signal.get("show_id"),
+                    source_type=signal.get("source_type") or "",
+                    source_name=signal.get("source_name") or "",
+                    channel=signal.get("channel") or "",
+                    title=signal.get("title") or "",
+                    summary=signal.get("summary") or "",
+                    url=signal.get("url") or "",
+                    captured_at=snapshot_captured_at,
+                    published_at=_parse_iso_datetime(signal.get("published_at")),
+                    credibility_level=signal.get("credibility_level") or "official",
+                    match_status=signal.get("match_status") or "unmatched",
+                    raw_payload=signal,
+                )
+            )
 
     db.commit()

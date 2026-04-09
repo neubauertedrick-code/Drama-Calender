@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .database import Base, engine
-from .routers import calendar, changes, health, meta, shows, sync
+from .routers import calendar, changes, health, meta, shows, signals, sync
 
 settings = get_settings()
 Base.metadata.create_all(bind=engine)
@@ -25,6 +25,7 @@ app.include_router(meta.router, prefix="/api")
 app.include_router(calendar.router, prefix="/api")
 app.include_router(shows.router, prefix="/api")
 app.include_router(changes.router, prefix="/api")
+app.include_router(signals.router, prefix="/api")
 app.include_router(sync.router, prefix="/api")
 
 

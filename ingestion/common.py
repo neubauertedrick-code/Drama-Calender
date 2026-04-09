@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import hashlib
+import html
 import json
 import re
 import subprocess
 from collections import defaultdict
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, TypedDict
+from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -13,9 +16,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 APP_TITLE = "Beijing Theatre Planner"
 APP_DESCRIPTION = "面向北京音乐剧和话剧爱好者的手机端购票决策台，帮你在月历里发现剧目、标记想看，并快速看到排期与票务变化。"
 NOTES = [
-    "数据来自国家大剧院与北京人艺的官方公开页面或公开接口。",
+    "数据来自国家大剧院、北京人艺等官方公开页面、公开接口与官方动态入口。",
     "票务状态、票价与临时加场可能随官方页面变化，请以下方链接为准。",
-    "卡司信息为自动提取的辅助信息，缺失或未识别时不代表官方未公布。",
+    "官方动态与信号为系统自动抓取和摘要结果，存在延迟或匹配不准确的可能。",
 ]
 SOURCE_OPTIONS = [
     {"key": "all", "label": "全部"},
@@ -23,6 +26,14 @@ SOURCE_OPTIONS = [
     {"key": "bjry", "label": "北京人艺"},
 ]
 CHANGE_HISTORY_LIMIT = 180
+
+SOURCE_TYPE_OFFICIAL_OPEN = "official_open"
+SOURCE_TYPE_OFFICIAL_CLOSED = "official_closed"
+SOURCE_TYPE_TICKETING_PLATFORM = "ticketing_platform"
+SOURCE_TYPE_SOCIAL_SIGNAL = "social_signal"
+
+SIGNAL_MATCH_STATUS_MATCHED = "matched"
+SIGNAL_MATCH_STATUS_UNMATCHED = "unmatched"
 
 try:
     TZ = ZoneInfo("Asia/Shanghai")
@@ -55,6 +66,22 @@ class FetchedEvent(TypedDict):
     description: str
     raw_time_desc: str
     source_reference: str
+
+
+class FetchedSignal(TypedDict, total=False):
+    id: str
+    show_id: str | None
+    source_type: str
+    source_name: str
+    channel: str
+    title: str
+    summary: str
+    url: str
+    captured_at: str
+    published_at: str | None
+    credibility_level: str
+    match_status: str
+    raw_payload: dict[str, Any]
 
 
 def fetch_text(
@@ -106,11 +133,32 @@ def fetch_json(url: str, *, method: str = "GET", payload: dict[str, Any] | None 
     return json.loads(fetch_text(url, method=method, body=body, headers=headers))
 
 
+def fetch_with_playwright(
+    url: str,
+    *,
+    wait_until: str = "networkidle",
+    timeout_ms: int = 30_000,
+) -> str:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError as exc:
+        raise RuntimeError("Playwright is not installed. Install backend requirements to enable browser fallback.") from exc
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.goto(url, wait_until=wait_until, timeout=timeout_ms)
+        content = page.content()
+        browser.close()
+        return content
+
+
 def strip_tags(value: str) -> str:
     return re.sub(r"<[^>]+>", "", value).strip()
 
 
 def clean_spaces(value: str) -> str:
+    value = html.unescape(value or "")
     return re.sub(r"\s+", " ", value).strip()
 
 
@@ -122,10 +170,23 @@ def normalize_url(url: str) -> str:
     return url
 
 
+def join_url(base_url: str, value: str) -> str:
+    return normalize_url(urljoin(base_url, value))
+
+
 def normalize_compare_text(value: str | None) -> str:
     if not value:
         return ""
     return re.sub(r"\s+", "", value).strip().lower()
+
+
+def normalize_match_text(value: str | None) -> str:
+    if not value:
+        return ""
+    value = clean_spaces(value).lower()
+    value = re.sub(r"[“”\"'《》【】\[\]（）()、，。！？!?:：·\-_/]", "", value)
+    value = re.sub(r"\s+", "", value)
+    return value
 
 
 def parse_date(value: str) -> str:
@@ -149,8 +210,31 @@ def parse_time_from_text(text: str | None) -> str | None:
     return f"{hours:02d}:{minutes:02d}"
 
 
+def parse_signal_datetime(value: str | None) -> str | None:
+    if not value:
+        return None
+    text = clean_spaces(value)
+    text = text.replace("/", "-").replace(".", "-")
+    match = re.search(r"(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}:\d{2}|\d{2}:\d{2}))?", text)
+    if not match:
+        return None
+    date_part = match.group(1)
+    time_part = match.group(2) or "00:00:00"
+    if len(time_part) == 5:
+        time_part += ":00"
+    dt = datetime.fromisoformat(f"{date_part}T{time_part}").replace(tzinfo=TZ)
+    return dt.isoformat()
+
+
 def sort_key(event: dict[str, Any]) -> tuple[str, str, str]:
     return event["date"], event.get("time") or "99:99", event["title"]
+
+
+def signal_sort_key(signal: dict[str, Any]) -> tuple[str, str, str]:
+    published_at = signal.get("published_at") or ""
+    captured_at = signal.get("captured_at") or ""
+    title = signal.get("title") or ""
+    return published_at, captured_at, title
 
 
 def previous_event_ids(previous_payload: dict[str, Any] | None) -> set[str]:
@@ -189,9 +273,9 @@ def extract_cast_text(title: str, description: str) -> str:
                 return clean_spaces(match.group(1))
 
     if any(keyword in title for keyword in ("主演", "导演", "领衔", "卡司")) and "《" in title:
-        prefix = clean_spaces(title.split("《", 1)[0].strip(" ，,"))
+        prefix = clean_spaces(title.split("《", 1)[0].strip(" ：:"))
         if prefix:
-            prefix = re.sub(r"(话剧|音乐剧|舞台剧|儿童剧|原创音乐剧)\s*$", "", prefix).strip(" ，,：:")
+            prefix = re.sub(r"(话剧|音乐剧|舞台剧|儿童剧|原创音乐剧)\s*$", "", prefix).strip(" ：:;；")
             return clean_spaces(prefix)
     return ""
 
@@ -201,7 +285,7 @@ def pretty_event_slot(event: dict[str, Any]) -> str:
     day = int(event["date"][8:10])
     if event.get("time"):
         return f"{month}月{day}日 {event['time']}"
-    return f"{month}月{day}日 全天"
+    return f"{month}月{day}日 全日"
 
 
 def summarize_slot_labels(events: list[dict[str, Any]], limit: int = 3) -> str:
@@ -226,8 +310,8 @@ def summarize_prices(values: list[str]) -> str:
     unique_numbers = sorted(set(price_numbers))
     if unique_numbers:
         if len(unique_numbers) == 1:
-            return f"¥{unique_numbers[0]}"
-        return f"¥{unique_numbers[0]} - ¥{unique_numbers[-1]}"
+            return f"{unique_numbers[0]}元"
+        return f"{unique_numbers[0]} - {unique_numbers[-1]}元"
     cleaned = [clean_spaces(value) for value in values if clean_spaces(value)]
     if cleaned:
         return cleaned[0]
@@ -269,3 +353,16 @@ def event_schedule_signature(events: list[dict[str, Any]]) -> dict[str, tuple[st
     for event in events:
         grouped[event["date"]].append(f"{event.get('time') or 'all-day'}@{normalize_compare_text(event.get('venue'))}")
     return {day: tuple(sorted(items)) for day, items in grouped.items()}
+
+
+def text_excerpt(value: str, *, max_length: int = 160) -> str:
+    cleaned = clean_spaces(strip_tags(value))
+    if len(cleaned) <= max_length:
+        return cleaned
+    return cleaned[: max_length - 1].rstrip() + "…"
+
+
+def make_signal_id(*, source_type: str, source_name: str, url: str, published_at: str | None, title: str) -> str:
+    base = "|".join([source_type, source_name, url, published_at or "", clean_spaces(title)])
+    digest = hashlib.sha1(base.encode("utf-8")).hexdigest()[:16]
+    return f"signal-{digest}"
