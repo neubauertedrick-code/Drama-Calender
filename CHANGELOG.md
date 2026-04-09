@@ -10,6 +10,35 @@
 
 ## 2026-04-09
 
+### 手机端界面雏形与生产部署脚手架
+
+本轮把“后端主链已经跑通”的仓库，继续推进到“今天可以本地打开真实前端界面，并开始具备正式生产部署脚手架”。
+
+核心变化：
+
+- `frontend/`
+  - 首页从普通列表页推进到“决策驾驶舱”式手机端界面
+  - 补充 `FocusShowCard`、`ThemePicker`、`dashboard` 视图模型和主题系统
+  - 重做 `calendar / watchlist / changes / show detail` 的展示层，让真实数据能在本地前端完整浏览
+  - service worker、`manifest`、Vercel 头配置和环境变量样例继续向正式 PWA 交付靠拢
+- 部署与环境样例
+  - 新增 `.nvmrc`、`.python-version`
+  - 补充 `backend/.env.production.example` 与 `frontend/.env.production.example`
+  - 更新本地 `.env.example`，把本地开发与生产配置边界写清楚
+- 生产部署脚手架
+  - 新增 `render.yaml`
+  - 新增 `.github/workflows/sync-production.yml`
+  - 用“Render API + GitHub Actions 定时同步”替代旧 `deploy-pages.yml` 作为主生产路线
+- 文档
+  - 补充 `docs/production-architecture.md`
+  - 补充 `docs/deployment-checklist.md`
+  - 更新 `README.md` 与 `docs/project-strategy.md`，把“本地预览 -> 生产闭环”的下一阶段路径写清楚
+
+当前结果：
+
+- 今天已经可以本地打开新的 React 手机端界面，并读取真实数据库数据
+- 仓库开始具备 `Vercel + Render + Neon + GitHub Actions` 这一套正式部署骨架
+- 旧 Pages 链路进一步退出主线，后续可以围绕新前端体验和生产上线继续收口
 ### 官方动态 Signal 主链落地
 
 本轮把系统从“只看结构化场次和票务摘要”推进到了“场次 + 官方动态 Signal”双主线。

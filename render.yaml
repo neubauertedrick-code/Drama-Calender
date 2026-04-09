@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: beijing-theatre-api
+    runtime: python
+    plan: starter
+    buildCommand: python -m pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    buildFilter:
+      paths:
+        - backend/**
+        - ingestion/**
+        - render.yaml
+        - .python-version
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_ORIGINS_RAW
+        sync: false
+      - key: SYNC_TRIGGER_TOKEN
+        sync: false
+      - key: API_TITLE
+        value: Beijing Theatre Planner API
+      - key: SYNC_INTERVAL_HOURS
+        value: "4"
