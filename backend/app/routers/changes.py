@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..services.snapshot_service import build_changes_response
+from ..services.query_service import build_changes_response
 
 router = APIRouter(tags=["changes"])
 

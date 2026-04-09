@@ -245,7 +245,7 @@ git push
 ### Python 语法检查
 
 ```powershell
-python -m py_compile backend\app\config.py backend\app\database.py backend\app\models.py backend\app\main.py backend\app\services\sync_service.py ingestion\common.py ingestion\pipeline.py ingestion\run_sync.py ingestion\sources\__init__.py ingestion\sources\ncpa.py ingestion\sources\bjry.py
+python -m py_compile backend\app\config.py backend\app\database.py backend\app\models.py backend\app\main.py backend\app\services\query_service.py backend\app\services\sync_service.py ingestion\common.py ingestion\pipeline.py ingestion\run_sync.py ingestion\sources\__init__.py ingestion\sources\ncpa.py ingestion\sources\bjry.py
 ```
 
 ### 运行一次同步

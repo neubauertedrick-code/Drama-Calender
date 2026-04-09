@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..services.snapshot_service import build_show_detail_response, build_shows_response
+from ..services.query_service import build_show_detail_response, build_shows_response
 
 router = APIRouter(tags=["shows"])
 

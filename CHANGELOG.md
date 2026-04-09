@@ -10,6 +10,28 @@
 
 ## 2026-04-09
 
+### API 查询主路径切到数据库表
+
+本轮把后端从“主要读取 `SyncRun.payload_json`”推进到“按表查询 `shows / events / changes / sources / sync_runs`”。
+
+核心变化：
+
+- 新增 `backend/app/services/query_service.py`
+  - `meta / calendar / shows / show detail / changes` 改为直接查数据库表
+  - 继续通过各表的 `raw_payload` 保持前端响应字段兼容
+- 删除 `backend/app/services/snapshot_service.py`
+  - 不再把它作为 API 主查询服务
+- 路由层继续保持原有路径
+  - 只替换服务依赖，不改 API 路径和前端类型
+- 统计分阶段切换
+  - `event_count / show_count / new_event_count / new_show_count / by_source / by_genre` 改为查表
+  - `recent_change_count / changed_show_count` 暂时继续从最新成功 sync 的 `payload_json.stats` 兜底
+
+当前结果：
+
+- API 查询主路径已经建立在数据库表之上
+- `payload_json` 仍保留，作为迁移期兜底和补充统计来源
+
 ### 来源抓取主线切换到 `ingestion/`
 
 本轮把同步链路从“适配旧脚本”推进到“`ingestion` 自有抓取主线”。

@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..services.snapshot_service import get_latest_sync
+from ..services.query_service import get_latest_sync
 
 router = APIRouter(tags=["health"])
 
