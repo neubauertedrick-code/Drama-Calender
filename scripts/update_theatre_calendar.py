@@ -29,7 +29,7 @@ OUTPUT_ICON = OUTPUT_DIR / "icon.svg"
 OUTPUT_ICON_MASKABLE = OUTPUT_DIR / "icon-maskable.svg"
 OUTPUT_NOJEKYLL = OUTPUT_DIR / ".nojekyll"
 
-APP_TITLE = "北京观剧决策台"
+APP_TITLE = "Beijing Theatre Planner"
 APP_DESCRIPTION = "面向北京音乐剧和话剧爱好者的手机端购票决策台，帮你在月历里发现剧目、标记想看，并快速看到排期与票务变化。"
 NOTES = [
     "数据来自国家大剧院与北京人艺的官方公开页面或公开接口。",
@@ -996,8 +996,8 @@ def build_html() -> str:
   <meta name="theme-color" content="#5c1424">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="description" content="北京观剧决策台">
-  <title>北京观剧决策台</title>
+  <meta name="description" content="Beijing Theatre Planner">
+  <title>Beijing Theatre Planner</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">

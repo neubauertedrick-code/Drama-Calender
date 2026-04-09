@@ -54,8 +54,8 @@ export function AppShell() {
     <div className="app-shell">
       <header className="topbar">
         <div className="hero-card">
-          <p className="eyebrow">北京观剧情报助手</p>
-          <h1>{meta?.app_title ?? "北京观剧情报助手"}</h1>
+          <p className="eyebrow">Beijing Theatre Planner</p>
+          <h1>{meta?.app_title ?? "Beijing Theatre Planner"}</h1>
           <p className="hero-copy">{meta?.app_description ?? "聚合公开排期、票务状态与变化信号。"}</p>
           <div className="hero-meta">
             <span>最近同步 {meta?.generated_at_label || "尚未同步"}</span>

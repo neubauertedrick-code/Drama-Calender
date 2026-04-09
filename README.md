@@ -1,4 +1,4 @@
-# 北京观剧情报助手
+# Beijing Theatre Planner
 
 一个面向北京音乐剧、话剧爱好者的个人观剧情报系统。
 
@@ -6,16 +6,9 @@
 
 ## 当前项目状态
 
-仓库现在同时包含两条链路：
+仓库当前已经明确进入 `React 前端 + Python API + 数据库 + ingestion 同步任务` 的全栈主线。
 
-1. `旧静态链路`
-   仍然保留在 `scripts/` + `output/`，继续支撑 GitHub Pages 上的现有静态页面。
-2. `新全栈链路`
-   已开始迁移为 `React 前端 + Python API + 数据库 + ingestion 同步任务`。
-
-当前在线旧页面地址：
-
-- <https://neubauertedrick-code.github.io/beijing-theatre-planner/>
+`scripts/` 和 `output/` 仍保留在仓库中，但它们的角色已经降级为迁移期桥接与历史参考，不再承接新功能开发。
 
 当前这次重构的重点，是把项目从“单文件原型”升级成“可持续迭代的全栈骨架”。
 
@@ -28,10 +21,33 @@
 ├─ frontend/      # React + Vite + TypeScript 手机端前端
 ├─ backend/       # FastAPI + SQLAlchemy API 服务
 ├─ ingestion/     # 同步任务与旧抓取逻辑适配层
-├─ scripts/       # 旧抓取脚本，当前仍作为过渡期数据逻辑来源
-├─ output/        # 旧静态页面产物，当前作为 Pages 兜底
+├─ scripts/       # 旧抓取脚本，仅作迁移桥接与历史参考
+├─ output/        # 旧静态产物目录，不再作为主线开发入口
 └─ docs/          # 产品文档与项目战略文档
 ```
+
+## 目录定位
+
+这是仓库里的正式工作规则：
+
+- 改页面：去 `frontend/`
+- 改接口、数据库模型、后端查询能力：去 `backend/`
+- 加数据源、同步任务、变化计算：去 `ingestion/`
+- 写产品文档、路线图、约束说明：去 `docs/`
+
+以下目录不是当前主线：
+
+- `scripts/`
+  只保留旧抓取逻辑和迁移桥接代码，不再作为新增功能入口。
+- `output/`
+  只视为旧静态页面产物目录，不再手工改页面；新页面一律在 `frontend/` 里开发。
+
+执行层面的约定是：
+
+- 不再继续迭代旧 Pages 页面
+- 不再把 `output/` 当成前端工作目录
+- 不再把 `scripts/` 当成长期的数据同步主目录
+- 等新部署链路完全替代旧站后，可以直接移除旧 Pages 相关产物和部署流程
 
 ### 三层职责
 
@@ -153,24 +169,21 @@ VITE_API_BASE_URL=https://your-api-domain.com
 
 也就是说，前端以后不再直接依赖 `shows.json`，而是依赖 API。
 
-## 旧静态链路为什么还保留
+## 旧静态链路的当前定位
 
-当前保留旧静态链路，是为了两个目的：
-
-1. 线上 GitHub Pages 旧页面还能继续用
-2. 新架构迁移期间，保留一个稳定兜底方案
+旧链路当前仍保留作迁移期桥接，不再作为新增功能主线。
 
 旧链路的核心入口仍然是：
 
 - [update_theatre_calendar.py](/C:/Users/giant/Documents/New%20project/scripts/update_theatre_calendar.py)
 
-当前它仍负责：
+当前它仍承担这些职责：
 
 - 抓取国家大剧院和北京人艺
 - 计算变化
 - 生成旧版静态页面
 
-同时，新 ingestion 也在复用它的抓取和变化算法，作为过渡期桥接方案。
+同时，当前 `ingestion` 仍在复用旧抓取和变化逻辑，把结果写入新数据库，作为迁移期桥接方案。
 
 ## 文档入口
 

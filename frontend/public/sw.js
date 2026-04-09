@@ -1,4 +1,4 @@
-const CACHE_NAME = "beijing-theatre-app-shell-v1";
+const CACHE_NAME = "beijing-theatre-planner-app-shell-v1";
 const APP_SHELL = ["/", "/calendar", "/manifest.webmanifest", "/icon.svg", "/icon-maskable.svg"];
 
 self.addEventListener("install", (event) => {

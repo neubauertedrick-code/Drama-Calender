@@ -11,7 +11,7 @@ from ..models import SyncRun
 
 def empty_payload() -> dict[str, Any]:
     return {
-        "app_title": "北京观剧情报助手",
+        "app_title": "Beijing Theatre Planner",
         "app_description": "聚合北京音乐剧和话剧的公开演出信息。",
         "generated_at": "",
         "generated_at_label": "",

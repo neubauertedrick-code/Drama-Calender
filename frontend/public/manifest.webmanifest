@@ -1,6 +1,6 @@
 {
-  "name": "北京观剧情报助手",
-  "short_name": "观剧情报",
+  "name": "Beijing Theatre Planner",
+  "short_name": "BTP",
   "start_url": "/calendar",
   "display": "standalone",
   "background_color": "#5c4319",

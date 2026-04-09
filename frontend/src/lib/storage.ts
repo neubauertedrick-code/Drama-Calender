@@ -1,4 +1,4 @@
-const STORAGE_KEY = "beijing-theatre-mobile-v2";
+const STORAGE_KEY = "beijing-theatre-planner-mobile-v2";
 
 type PersistedState = {
   watchlist_show_ids: string[];
