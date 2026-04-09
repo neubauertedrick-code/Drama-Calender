@@ -1,1 +1,3 @@
-# Ingestion package for scheduled and manual sync jobs.
+from .pipeline import run_pipeline
+
+__all__ = ["run_pipeline"]

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
-from ingestion.legacy_adapter import run_legacy_pipeline
+from ingestion.pipeline import run_pipeline
 from ..models import Change, Event, PriceSnapshot, Show, Source, SyncRun
 
 
@@ -37,7 +38,7 @@ def run_sync(db: Session, *, today: str | None = None) -> SyncRun:
     previous_payload = previous_success.payload_json if previous_success else None
 
     try:
-        payload = run_legacy_pipeline(previous_payload=previous_payload, today=today)
+        payload = run_pipeline(previous_payload=previous_payload, today=today)
         _replace_snapshot_tables(db, payload)
 
         sync_run.status = "success"
@@ -63,7 +64,7 @@ def run_sync(db: Session, *, today: str | None = None) -> SyncRun:
         raise
 
 
-def _replace_snapshot_tables(db: Session, payload: dict) -> None:
+def _replace_snapshot_tables(db: Session, payload: dict[str, Any]) -> None:
     db.query(PriceSnapshot).delete()
     db.query(Event).delete()
     db.query(Change).delete()

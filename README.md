@@ -20,7 +20,7 @@
 .
 ├─ frontend/      # React + Vite + TypeScript 手机端前端
 ├─ backend/       # FastAPI + SQLAlchemy API 服务
-├─ ingestion/     # 同步任务与旧抓取逻辑适配层
+├─ ingestion/     # 同步任务、来源抓取与标准化 pipeline
 ├─ scripts/       # 旧抓取脚本，仅作迁移桥接与历史参考
 ├─ output/        # 旧静态产物目录，不再作为主线开发入口
 └─ docs/          # 产品文档与项目战略文档
@@ -65,7 +65,8 @@
 - React + Vite + TypeScript 前端工程已建立
 - FastAPI 后端服务已建立
 - SQLite 本地开发数据库已接通
-- 可通过 ingestion 复用旧抓取逻辑完成同步
+- 已建立 `ingestion/sources/*` 作为官方抓取入口
+- 已建立独立的 `ingestion/pipeline.py` 负责标准化、聚合与变化计算
 - 已提供基础 API：
   - `GET /api/health`
   - `GET /api/meta`
@@ -171,19 +172,19 @@ VITE_API_BASE_URL=https://your-api-domain.com
 
 ## 旧静态链路的当前定位
 
-旧链路当前仍保留作迁移期桥接，不再作为新增功能主线。
+旧链路现在只保留作历史参考，不再参与新主线 runtime。
 
 旧链路的核心入口仍然是：
 
 - [update_theatre_calendar.py](/C:/Users/giant/Documents/New%20project/scripts/update_theatre_calendar.py)
 
-当前它仍承担这些职责：
+当前新抓取主线已经切到：
 
-- 抓取国家大剧院和北京人艺
-- 计算变化
-- 生成旧版静态页面
+- [ncpa.py](/C:/Users/giant/Documents/New%20project/ingestion/sources/ncpa.py)
+- [bjry.py](/C:/Users/giant/Documents/New%20project/ingestion/sources/bjry.py)
+- [pipeline.py](/C:/Users/giant/Documents/New%20project/ingestion/pipeline.py)
 
-同时，当前 `ingestion` 仍在复用旧抓取和变化逻辑，把结果写入新数据库，作为迁移期桥接方案。
+`scripts/update_theatre_calendar.py` 现在只保留作历史参考，不再被 `backend` 或 `ingestion` 的新同步链路导入。
 
 ## 文档入口
 
@@ -244,7 +245,7 @@ git push
 ### Python 语法检查
 
 ```powershell
-python -m py_compile backend\app\config.py backend\app\database.py backend\app\models.py backend\app\main.py ingestion\legacy_adapter.py ingestion\run_sync.py
+python -m py_compile backend\app\config.py backend\app\database.py backend\app\models.py backend\app\main.py backend\app\services\sync_service.py ingestion\common.py ingestion\pipeline.py ingestion\run_sync.py ingestion\sources\__init__.py ingestion\sources\ncpa.py ingestion\sources\bjry.py
 ```
 
 ### 运行一次同步

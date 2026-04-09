@@ -10,6 +10,35 @@
 
 ## 2026-04-09
 
+### 来源抓取主线切换到 `ingestion/`
+
+本轮把同步链路从“适配旧脚本”推进到“`ingestion` 自有抓取主线”。
+
+核心变化：
+
+- 新增 `ingestion/common.py`
+  - 收拢通用请求、清洗、排序和解析辅助函数
+  - 定义 `FetchedEvent` 作为来源抓取的标准化输入类型
+- 新增 `ingestion/sources/`
+  - 拆出 `ncpa.py`
+  - 拆出 `bjry.py`
+  - 以后新增开放源时，按同样方式继续扩展来源模块
+- 新增 `ingestion/pipeline.py`
+  - 接管事件富化、变更计算、剧目聚合和 payload 组装
+  - 不再依赖 `legacy_adapter`
+- 切换 `backend` 同步 runtime
+  - `backend/app/services/sync_service.py` 改为直接调用新 pipeline
+  - 新同步链路不再导入 `scripts/update_theatre_calendar.py`
+- 下调旧脚本定位
+  - `scripts/update_theatre_calendar.py` 保留作历史参考
+  - 旧静态页面链路不再是本轮开发验收目标
+
+当前结果：
+
+- `ingestion/sources/*` 成为新的官方抓取入口
+- `backend -> ingestion.pipeline -> sources/*` 成为新的同步主链路
+- 对前端和现有 API 的 payload 结构保持兼容
+
 ### V1.1 全栈架构骨架重构
 
 本轮把项目从“单文件静态原型”推进到“可持续迭代的全栈骨架”。
