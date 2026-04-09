@@ -23,6 +23,27 @@ def _extract_price_range(value: str) -> tuple[int | None, int | None]:
     return min(matches), max(matches)
 
 
+def _build_previous_ticketing_state_by_event(db: Session) -> dict[str, dict[str, Any]]:
+    rows = (
+        db.query(PriceSnapshot)
+        .filter(PriceSnapshot.platform == "official")
+        .order_by(PriceSnapshot.event_id.asc(), PriceSnapshot.captured_at.desc(), PriceSnapshot.id.desc())
+        .all()
+    )
+    previous_state_by_event: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if row.event_id in previous_state_by_event:
+            continue
+        previous_state_by_event[row.event_id] = {
+            "event_id": row.event_id,
+            "price_summary": row.price_summary or "",
+            "status": row.status or "",
+            "captured_at": row.captured_at.isoformat() if row.captured_at else "",
+            "raw_payload": dict(row.raw_payload or {}),
+        }
+    return previous_state_by_event
+
+
 def run_sync(db: Session, *, today: str | None = None) -> SyncRun:
     sync_run = SyncRun(status="running", started_at=datetime.now().astimezone())
     db.add(sync_run)
@@ -36,10 +57,16 @@ def run_sync(db: Session, *, today: str | None = None) -> SyncRun:
         .first()
     )
     previous_payload = previous_success.payload_json if previous_success else None
+    previous_ticketing_state_by_event = _build_previous_ticketing_state_by_event(db)
 
     try:
-        payload = run_pipeline(previous_payload=previous_payload, today=today)
-        _replace_snapshot_tables(db, payload)
+        payload = run_pipeline(
+            previous_payload=previous_payload,
+            previous_ticketing_state_by_event=previous_ticketing_state_by_event,
+            today=today,
+        )
+        snapshot_captured_at = datetime.now().astimezone().replace(microsecond=0)
+        _replace_snapshot_tables(db, payload, snapshot_captured_at=snapshot_captured_at)
 
         sync_run.status = "success"
         sync_run.completed_at = datetime.now().astimezone()
@@ -64,8 +91,7 @@ def run_sync(db: Session, *, today: str | None = None) -> SyncRun:
         raise
 
 
-def _replace_snapshot_tables(db: Session, payload: dict[str, Any]) -> None:
-    db.query(PriceSnapshot).delete()
+def _replace_snapshot_tables(db: Session, payload: dict[str, Any], *, snapshot_captured_at: datetime) -> None:
     db.query(Event).delete()
     db.query(Change).delete()
     db.query(Show).delete()
@@ -145,7 +171,7 @@ def _replace_snapshot_tables(db: Session, payload: dict[str, Any]) -> None:
                 price_min=price_min,
                 price_max=price_max,
                 status=event.get("status") or "",
-                captured_at=_parse_iso_datetime(payload.get("generated_at")) or datetime.now().astimezone(),
+                captured_at=snapshot_captured_at,
                 raw_payload=event,
             )
         )

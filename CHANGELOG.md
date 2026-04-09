@@ -10,6 +10,35 @@
 
 ## 2026-04-09
 
+### 价格快照历史化与票务变化数据库化
+
+本轮把“票务变化”从一次性 payload 比对，推进到了真正可追溯的数据库快照能力。
+
+核心变化：
+
+- `backend/app/services/sync_service.py`
+  - `PriceSnapshot` 从“每次同步先清空再重写”改为“每次同步按场次追加一条 `official` 历史快照”
+  - 同步前先读取每个 `event_id` 最近一条官方快照，作为票务变化基线
+  - `captured_at` 改为记录本次 sync 的实际时间戳，保留秒级精度
+- `ingestion/pipeline.py`
+  - 把当前变化生成拆成 `build_schedule_changes(...)` 和 `build_ticketing_changes(...)`
+  - `schedule` 变化继续基于 `previous_payload.events`
+  - `ticketing` 变化改为基于数据库中的上一条官方快照比较 `price` 和 `status`
+  - 票务变化继续保持剧目级摘要，不对外暴露 event 级变化接口
+- `backend/app/services/query_service.py`
+  - `GET /api/shows/{show_id}` 新增 `price_snapshots`
+  - 返回最近 `50` 条官方价格快照，按 `captured_at desc + event_id asc` 排序
+  - 快照项优先使用 `PriceSnapshot.raw_payload` 补齐场次上下文
+- `frontend/src/types.ts`
+  - 补充 `PriceSnapshotItem`
+  - `ShowDetailResponse` 增加 `price_snapshots`
+
+当前结果：
+
+- `price_snapshots` 成为可累积的官方价格历史表
+- 同一份数据连续 sync 时，不会凭空生成新的 `ticketing` 变化
+- 剧目详情接口已经具备价格历史读取能力，为下一轮详情页 UI 展示打好了基础
+
 ### API 查询主路径切到数据库表
 
 本轮把后端从“主要读取 `SyncRun.payload_json`”推进到“按表查询 `shows / events / changes / sources / sync_runs`”。

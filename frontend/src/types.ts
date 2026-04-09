@@ -101,6 +101,24 @@ export type ChangeItem = {
   detected_at_label: string;
 };
 
+export type PriceSnapshotItem = {
+  id: number;
+  show_id: string;
+  event_id: string;
+  platform: string;
+  price_summary: string;
+  price_min: number | null;
+  price_max: number | null;
+  status: string;
+  captured_at: string;
+  date: string;
+  time: string | null;
+  time_label: string;
+  venue: string;
+  title: string;
+  short_title: string;
+};
+
 export type DaySummary = {
   date: string;
   event_count: number;
@@ -131,12 +149,111 @@ export type ShowDetailResponse = {
   show: ShowSummary;
   events: EventItem[];
   changes: ChangeItem[];
+  price_snapshots: PriceSnapshotItem[];
 };
 
 export type ChangesResponse = {
   generated_at: string;
   generated_at_label: string;
   changes: ChangeItem[];
+};
+
+export type ThemeId =
+  | "grand-stage"
+  | "playbill-noir"
+  | "matinee-romance"
+  | "modern-experimental";
+
+export type ThemeTypography = {
+  display: string;
+  body: string;
+  label: string;
+};
+
+export type ThemeMotionPreset = {
+  entry: string;
+  emphasis: string;
+  timeline: string;
+};
+
+export type ThemeTokens = {
+  bgBase: string;
+  bgAccent: string;
+  bgGlow: string;
+  surfaceHero: string;
+  surfacePrimary: string;
+  surfaceSecondary: string;
+  surfaceElevated: string;
+  surfaceNav: string;
+  textMain: string;
+  textSecondary: string;
+  textMuted: string;
+  textOnAccent: string;
+  accentStrong: string;
+  accentSoft: string;
+  accentGold: string;
+  borderSoft: string;
+  borderStrong: string;
+  shadowPanel: string;
+  shadowCard: string;
+  radiusPanel: string;
+  radiusCard: string;
+  radiusPill: string;
+  fontDisplay: string;
+  fontBody: string;
+  fontLabel: string;
+  motionEntry: string;
+  motionEmphasis: string;
+  motionTimeline: string;
+};
+
+export type ThemeDefinition = {
+  id: ThemeId;
+  name: string;
+  shortName: string;
+  description: string;
+  typography: ThemeTypography;
+  motion: ThemeMotionPreset;
+  tokens: ThemeTokens;
+};
+
+export type UrgencyTone = "alert" | "watch" | "calm";
+
+export type UrgencyTag = {
+  label: string;
+  tone: UrgencyTone;
+  detail: string;
+};
+
+export type DashboardHeroModel = {
+  syncStatusLabel: string;
+  syncSummary: string;
+  watchlistCount: number;
+  recentChangeCount: number;
+  highlightEvents: EventItem[];
+  notes: string[];
+};
+
+export type FocusShowModel = {
+  show: ShowSummary;
+  urgency: UrgencyTag;
+  primaryReason: string;
+  secondarySummary: string;
+  score: number;
+};
+
+export type ChangeTimelineGroup = {
+  id: string;
+  title: string;
+  description: string;
+  changes: ChangeItem[];
+};
+
+export type WatchlistBucket = {
+  id: string;
+  title: string;
+  description: string;
+  items: FocusShowModel[];
 };
 
 export type AppShellContext = {

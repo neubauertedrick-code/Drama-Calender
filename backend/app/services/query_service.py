@@ -1,20 +1,20 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from ingestion.common import APP_DESCRIPTION, APP_TITLE, NOTES, SOURCE_OPTIONS, sort_key
-from ..models import Change, Event, Show, Source, SyncRun
+from ..models import Change, Event, PriceSnapshot, Show, Source, SyncRun
 
 
 def empty_payload() -> dict[str, Any]:
     return {
         "app_title": APP_TITLE,
-        "app_description": "聚合北京音乐剧和话剧的公开演出信息。",
+        "app_description": APP_DESCRIPTION,
         "generated_at": "",
         "generated_at_label": "",
         "sources": [],
@@ -142,6 +142,39 @@ def _build_stats(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
         "by_source": {source: count for source, count in by_source_rows},
         "by_genre": {genre: count for genre, count in by_genre_rows},
     }
+
+
+def build_price_snapshots_for_show(db: Session, show_id: str, *, limit: int = 50) -> list[dict[str, Any]]:
+    rows = db.execute(
+        select(PriceSnapshot)
+        .where(PriceSnapshot.show_id == show_id, PriceSnapshot.platform == "official")
+        .order_by(PriceSnapshot.captured_at.desc(), PriceSnapshot.event_id.asc())
+        .limit(limit)
+    ).scalars().all()
+
+    snapshots: list[dict[str, Any]] = []
+    for row in rows:
+        raw_payload = dict(row.raw_payload or {})
+        snapshots.append(
+            {
+                "id": row.id,
+                "show_id": row.show_id,
+                "event_id": row.event_id,
+                "platform": row.platform,
+                "price_summary": row.price_summary or raw_payload.get("price") or "",
+                "price_min": row.price_min,
+                "price_max": row.price_max,
+                "status": row.status or raw_payload.get("status") or "",
+                "captured_at": row.captured_at.isoformat() if row.captured_at else "",
+                "date": raw_payload.get("date") or "",
+                "time": raw_payload.get("time"),
+                "time_label": raw_payload.get("time_label") or "",
+                "venue": raw_payload.get("venue") or "",
+                "title": raw_payload.get("title") or "",
+                "short_title": raw_payload.get("short_title") or "",
+            }
+        )
+    return snapshots
 
 
 def build_meta_response(db: Session) -> dict[str, Any]:
@@ -285,6 +318,7 @@ def build_show_detail_response(db: Session, show_id: str) -> dict[str, Any] | No
         "show": _serialize_raw_payload(show.raw_payload),
         "events": [_serialize_raw_payload(row.raw_payload) for row in event_rows],
         "changes": [_serialize_raw_payload(row.raw_payload) for row in change_rows],
+        "price_snapshots": build_price_snapshots_for_show(db, show_id),
     }
 
 

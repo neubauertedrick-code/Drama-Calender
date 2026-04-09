@@ -76,26 +76,29 @@ def make_change_entry(
     }
 
 
-def build_current_changes(
+def _group_events_by_show(events: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for event in events:
+        show_id = event.get("show_id")
+        if show_id:
+            grouped[show_id].append(event)
+    for show_events in grouped.values():
+        show_events.sort(key=sort_key)
+    return grouped
+
+
+def build_schedule_changes(
     events: list[dict[str, Any]],
     previous_payload: dict[str, Any] | None,
     generated_at: datetime,
 ) -> list[dict[str, Any]]:
     previous_events = previous_payload.get("events", []) if previous_payload else []
-    previous_by_show: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    current_by_show: dict[str, list[dict[str, Any]]] = defaultdict(list)
-
-    for event in previous_events:
-        if event.get("show_id"):
-            previous_by_show[event["show_id"]].append(event)
-    for event in events:
-        current_by_show[event["show_id"]].append(event)
-
+    previous_by_show = _group_events_by_show(previous_events)
+    current_by_show = _group_events_by_show(events)
     current_changes: list[dict[str, Any]] = []
 
     for show_id, current_show_events in current_by_show.items():
-        current_show_events.sort(key=sort_key)
-        previous_show_events = sorted(previous_by_show.get(show_id, []), key=sort_key)
+        previous_show_events = previous_by_show.get(show_id, [])
         anchor = current_show_events[0]
 
         if not previous_show_events:
@@ -154,20 +157,38 @@ def build_current_changes(
                 )
             )
 
-        ticket_parts: list[str] = []
-        common_keys = sorted(previous_slots.keys() & current_slots.keys())
+    current_changes.sort(key=lambda item: (item["detected_at"], item["show_short_title"]), reverse=True)
+    return current_changes
+
+
+def build_ticketing_changes(
+    events: list[dict[str, Any]],
+    previous_ticketing_state_by_event: dict[str, dict[str, Any]] | None,
+    generated_at: datetime,
+) -> list[dict[str, Any]]:
+    current_by_show = _group_events_by_show(events)
+    previous_ticketing_state_by_event = previous_ticketing_state_by_event or {}
+    current_changes: list[dict[str, Any]] = []
+
+    for show_id, current_show_events in current_by_show.items():
+        anchor = current_show_events[0]
         price_updates: list[str] = []
         status_updates: list[str] = []
-        for key in common_keys:
-            previous_event = previous_slots[key]
-            current_event = current_slots[key]
-            if normalize_compare_text(previous_event.get("price")) != normalize_compare_text(current_event.get("price")):
-                price_updates.append(pretty_event_slot(current_event))
-            if normalize_compare_text(previous_event.get("status")) != normalize_compare_text(current_event.get("status")):
-                status_updates.append(
-                    f"{pretty_event_slot(current_event)} {clean_spaces(previous_event.get('status') or '待定')} → {clean_spaces(current_event.get('status') or '待定')}"
-                )
 
+        for current_event in current_show_events:
+            previous_state = previous_ticketing_state_by_event.get(current_event["id"])
+            if not previous_state:
+                continue
+
+            if normalize_compare_text(previous_state.get("price_summary")) != normalize_compare_text(current_event.get("price")):
+                price_updates.append(pretty_event_slot(current_event))
+
+            if normalize_compare_text(previous_state.get("status")) != normalize_compare_text(current_event.get("status")):
+                previous_status = clean_spaces(previous_state.get("status") or "待定")
+                current_status = clean_spaces(current_event.get("status") or "待定")
+                status_updates.append(f"{pretty_event_slot(current_event)} {previous_status} -> {current_status}")
+
+        ticket_parts: list[str] = []
         if price_updates:
             preview = "、".join(price_updates[:3])
             if len(price_updates) > 3:
@@ -309,7 +330,12 @@ def build_payload(
     }
 
 
-def run_pipeline(*, previous_payload: dict[str, Any] | None = None, today: str | None = None) -> dict[str, Any]:
+def run_pipeline(
+    *,
+    previous_payload: dict[str, Any] | None = None,
+    previous_ticketing_state_by_event: dict[str, dict[str, Any]] | None = None,
+    today: str | None = None,
+) -> dict[str, Any]:
     today_value = datetime.now(TZ).date()
     if today:
         today_value = datetime.strptime(today, "%Y-%m-%d").date()
@@ -321,7 +347,13 @@ def run_pipeline(*, previous_payload: dict[str, Any] | None = None, today: str |
     mark_new_items(events, previous_event_ids(previous_payload))
 
     generated_at = datetime.now(TZ).replace(second=0, microsecond=0)
-    current_changes = build_current_changes(events, previous_payload, generated_at)
+    schedule_changes = build_schedule_changes(events, previous_payload, generated_at)
+    ticketing_changes = build_ticketing_changes(events, previous_ticketing_state_by_event, generated_at)
+    current_changes = sorted(
+        schedule_changes + ticketing_changes,
+        key=lambda item: (item["detected_at"], item["show_short_title"]),
+        reverse=True,
+    )
     changes = merge_change_history(previous_payload, current_changes)
     shows = build_shows(events, changes)
     payload = build_payload(
