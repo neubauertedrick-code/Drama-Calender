@@ -1,285 +1,307 @@
 import type {
+  CalendarCellModel,
   CalendarResponse,
   ChangeItem,
   ChangeTimelineGroup,
-  DashboardHeroModel,
-  FocusShowModel,
-  MetaResponse,
+  EventItem,
+  HomeEventCardModel,
+  HomeReminderModel,
+  HomeSummaryModel,
+  PersonalShowCardModel,
   ShowSummary,
-  UrgencyTag,
-  WatchlistBucket,
+  UserShowStateMap,
+  UserShowStatus,
 } from "../types";
-import { formatSyncStatus } from "./format";
+import { formatDateLabel } from "./format";
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
-const ACTION_KEYWORDS = ["开售", "补票", "降价", "加场", "售票", "有票", "现票", "新增", "可购"];
 
-function getTodayStart() {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return today;
+function startOfDay(date: Date) {
+  const next = new Date(date);
+  next.setHours(0, 0, 0, 0);
+  return next;
+}
+
+function parseDateValue(value?: string | null) {
+  if (!value) {
+    return null;
+  }
+
+  const normalized = value.length === 10 ? `${value}T00:00:00` : value;
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed;
 }
 
 function toDateValue(value?: string | null) {
-  if (!value) {
+  return parseDateValue(value)?.getTime() ?? Number.POSITIVE_INFINITY;
+}
+
+function toMonthKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function toDateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function getStatusPriority(status: UserShowStatus | null) {
+  switch (status) {
+    case "bought":
+      return 0;
+    case "watch":
+      return 1;
+    case "seen":
+      return 3;
+    default:
+      return 2;
+  }
+}
+
+function getEventStatus(event: EventItem, showStateById: UserShowStateMap): UserShowStatus | null {
+  return showStateById[event.show_id]?.status ?? null;
+}
+
+function getChangePriority(change: ChangeItem) {
+  const probe = [change.type, change.label, change.summary].join(" ");
+
+  if (["开票", "开售", "补票", "降价", "加场", "售罄", "新增"].some((keyword) => probe.includes(keyword))) {
+    return 0;
+  }
+
+  if (["时间", "场次", "调档", "调整", "变更", "延期", "取消", "换卡"].some((keyword) => probe.includes(keyword))) {
+    return 1;
+  }
+
+  return 2;
+}
+
+export function getTodayKey() {
+  return toDateKey(startOfDay(new Date()));
+}
+
+export function getCurrentMonthKey() {
+  return toMonthKey(new Date());
+}
+
+export function getNextMonthKey(monthKey: string) {
+  const [year, month] = monthKey.split("-").map(Number);
+  const next = new Date(year, month, 1);
+  return toMonthKey(next);
+}
+
+export function getDaysUntil(value?: string | null) {
+  const parsed = parseDateValue(value);
+  if (!parsed) {
     return Number.POSITIVE_INFINITY;
   }
-  const normalized = value.length === 10 ? `${value}T00:00:00` : value;
-  const parsed = new Date(normalized).getTime();
-  return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
+
+  return Math.floor((startOfDay(parsed).getTime() - startOfDay(new Date()).getTime()) / DAY_IN_MS);
 }
 
-function getDaysUntil(value?: string | null) {
-  if (!value) {
-    return Number.POSITIVE_INFINITY;
+export function formatCountdown(daysUntil: number) {
+  if (!Number.isFinite(daysUntil)) {
+    return "时间待定";
   }
-  return Math.floor((toDateValue(value) - getTodayStart().getTime()) / DAY_IN_MS);
+  if (daysUntil < 0) {
+    return "已开演";
+  }
+  if (daysUntil === 0) {
+    return "今天可看";
+  }
+  if (daysUntil === 1) {
+    return "还有 1 天";
+  }
+  return `还有 ${daysUntil} 天`;
 }
 
-function isRecent(value?: string | null, hours = 72) {
-  if (!value) {
-    return false;
-  }
-  const parsed = toDateValue(value);
-  if (!Number.isFinite(parsed)) {
-    return false;
-  }
-  return Date.now() - parsed <= hours * 60 * 60 * 1000;
-}
+export function buildHomeSummary(shows: ShowSummary[], upcomingEvents: EventItem[], showStateById: UserShowStateMap): HomeSummaryModel {
+  const weekEventCount = upcomingEvents.filter((event) => {
+    const daysUntil = getDaysUntil(event.date);
+    return daysUntil >= 0 && daysUntil <= 7;
+  }).length;
 
-function isActionableText(value?: string | null) {
-  const text = value?.trim() ?? "";
-  return ACTION_KEYWORDS.some((keyword) => text.includes(keyword));
-}
-
-function compareNewest(left?: string | null, right?: string | null) {
-  return toDateValue(right) - toDateValue(left);
-}
-
-function compareSoonest(left?: string | null, right?: string | null) {
-  return toDateValue(left) - toDateValue(right);
-}
-
-function buildUrgencyTag(show: ShowSummary, watchlistLookup: Set<string>, recentChangeLookup: Set<string>): UrgencyTag {
-  const upcomingInDays = getDaysUntil(show.next_event_date || show.next_event_at);
-  const isWatchlisted = watchlistLookup.has(show.id);
-  const changedRecently = recentChangeLookup.has(show.id) || isRecent(show.latest_change_at);
-
-  if (isWatchlisted && changedRecently) {
-    return {
-      label: "现在值得看",
-      tone: "alert",
-      detail: show.latest_change_summary || "你的想看剧目刚出现新变化",
-    };
-  }
-
-  if (changedRecently || isActionableText(show.latest_change_summary) || isActionableText(show.status_summary)) {
-    return {
-      label: "变化刚发生",
-      tone: "alert",
-      detail: show.latest_change_summary || show.status_summary || "最近出现了新的决策信号",
-    };
-  }
-
-  if (upcomingInDays <= 7) {
-    return {
-      label: "本周临近",
-      tone: "watch",
-      detail: show.next_event_label || "接下来一周内有场次",
-    };
-  }
-
-  if (isWatchlisted) {
-    return {
-      label: "持续跟进",
-      tone: "watch",
-      detail: "这是你的想看剧目，适合每天看一眼变化",
-    };
-  }
+  const upcomingShows = shows.filter((show) => getDaysUntil(show.next_event_date || show.next_event_at) >= 0);
 
   return {
-    label: "先收进雷达",
-    tone: "calm",
-    detail: show.next_event_label || "暂时没有强信号，但可以继续留意",
+    today_label: formatDateLabel(getTodayKey()),
+    week_event_count: weekEventCount,
+    watch_count: upcomingShows.filter((show) => showStateById[show.id]?.status === "watch").length,
+    bought_count: upcomingShows.filter((show) => showStateById[show.id]?.status === "bought").length,
   };
 }
 
-function buildFocusScore(show: ShowSummary, watchlistLookup: Set<string>, recentChangeLookup: Set<string>) {
-  const upcomingInDays = getDaysUntil(show.next_event_date || show.next_event_at);
-  const isWatchlisted = watchlistLookup.has(show.id);
-  const changedRecently = recentChangeLookup.has(show.id) || isRecent(show.latest_change_at);
-  let score = 0;
-
-  if (isWatchlisted) score += 40;
-  if (changedRecently) score += 28;
-  if (upcomingInDays <= 7) score += 20;
-  if (upcomingInDays <= 3) score += 10;
-  if (isActionableText(show.status_summary)) score += 14;
-  if (show.has_new_event) score += 10;
-  if (show.is_new_show) score += 4;
-  score += Math.min(show.change_count, 6) * 2;
-
-  return score;
-}
-
-function buildPrimaryReason(show: ShowSummary, urgency: UrgencyTag, watchlistLookup: Set<string>) {
-  if (watchlistLookup.has(show.id) && urgency.tone === "alert") {
-    return "你的想看剧目有新变化，今天值得先判断。";
-  }
-  if (urgency.tone === "alert") {
-    return "它的排期或票务出现了变化，适合立刻看一眼。";
-  }
-  if (urgency.tone === "watch") {
-    return "它已经进入你本周的观察窗口，别等到最后再补作业。";
-  }
-  return "先放进今日雷达，避免之后又回头翻平台。";
-}
-
-export function buildFocusShows(shows: ShowSummary[], watchlistShowIds: string[], changes: ChangeItem[], limit = 4): FocusShowModel[] {
-  const watchlistLookup = new Set(watchlistShowIds);
-  const recentChangeLookup = new Set(changes.map((change) => change.show_id));
-
-  return [...shows]
-    .map((show) => {
-      const urgency = buildUrgencyTag(show, watchlistLookup, recentChangeLookup);
-      return {
-        show,
-        urgency,
-        primaryReason: buildPrimaryReason(show, urgency, watchlistLookup),
-        secondarySummary: `${show.next_event_label || "场次待定"} · ${show.price_summary || "票价待更新"}`,
-        score: buildFocusScore(show, watchlistLookup, recentChangeLookup),
-      };
-    })
-    .sort((left, right) => right.score - left.score || compareSoonest(left.show.next_event_at, right.show.next_event_at))
-    .slice(0, limit);
-}
-
-export function buildDashboardHeroModel(
-  meta: MetaResponse | null,
-  calendar: CalendarResponse | null,
-  changes: ChangeItem[],
-  watchlistCount: number,
-): DashboardHeroModel {
-  const highlightEvents = Object.values(calendar?.events_by_date ?? {})
-    .flat()
+export function buildHomeEventCards(events: EventItem[], showStateById: UserShowStateMap, limit = 5): HomeEventCardModel[] {
+  return [...events]
     .filter((event) => {
       const daysUntil = getDaysUntil(event.date);
       return daysUntil >= 0 && daysUntil <= 7;
     })
-    .sort((left, right) => compareSoonest(left.starts_at || left.date, right.starts_at || right.date))
-    .slice(0, 4);
+    .sort((left, right) => {
+      const leftStatus = getEventStatus(left, showStateById);
+      const rightStatus = getEventStatus(right, showStateById);
 
-  const notes: string[] = [];
-  if (changes.length) {
-    notes.push(`最近捕捉到 ${changes.length} 条变化，优先看开售、加场和票价波动。`);
-  }
-  if (highlightEvents.length) {
-    notes.push(`未来 7 天内有 ${highlightEvents.length} 个重点场次值得先盯。`);
-  }
-  if (!notes.length) {
-    notes.push("今天没有明显的强信号，可以先看想看列表，再等下一轮同步。");
-  }
-
-  return {
-    syncStatusLabel: formatSyncStatus(meta?.latest_sync.status),
-    syncSummary: meta?.generated_at_label ? `最近同步：${meta.generated_at_label}` : "最近同步：等待数据刷新",
-    watchlistCount,
-    recentChangeCount: changes.length || meta?.stats.recent_change_count || 0,
-    highlightEvents,
-    notes,
-  };
+      return (
+        getStatusPriority(leftStatus) - getStatusPriority(rightStatus) ||
+        toDateValue(left.starts_at || `${left.date}T${left.time ?? "23:59:00"}`) -
+          toDateValue(right.starts_at || `${right.date}T${right.time ?? "23:59:00"}`)
+      );
+    })
+    .slice(0, limit)
+    .map((event) => ({
+      event,
+      status: getEventStatus(event, showStateById),
+      countdown_label: formatCountdown(getDaysUntil(event.date)),
+    }));
 }
 
-function isDecisionChange(change: ChangeItem) {
-  const probe = [change.type, change.label, change.summary].join(" ");
-  return ACTION_KEYWORDS.some((keyword) => probe.includes(keyword));
-}
+export function buildHomeReminderModels(shows: ShowSummary[], showStateById: UserShowStateMap, limit = 4): HomeReminderModel[] {
+  const reminders: HomeReminderModel[] = [];
 
-export function buildChangeTimelineGroups(changes: ChangeItem[], limit = 12): ChangeTimelineGroup[] {
-  const ordered = [...changes]
-    .sort((left, right) => compareNewest(left.detected_at, right.detected_at))
+  for (const show of shows) {
+    const state = showStateById[show.id];
+    if (!state || state.status === "seen") {
+      continue;
+    }
+
+    const daysUntil = getDaysUntil(show.next_event_date || show.next_event_at);
+    if (!Number.isFinite(daysUntil) || daysUntil < 0) {
+      continue;
+    }
+
+    reminders.push({
+      show,
+      status: state.status,
+      title: state.status === "bought" ? "已买提醒" : "想看提醒",
+      detail: state.status === "bought" ? "记得安排好出发时间和交通。" : "还没买票，但已经值得持续关注。",
+      countdown_label: formatCountdown(daysUntil),
+    });
+  }
+
+  return reminders
+    .sort((left, right) => getStatusPriority(left.status) - getStatusPriority(right.status) || getDaysUntil(left.show.next_event_date) - getDaysUntil(right.show.next_event_date))
     .slice(0, limit);
-  const now = ordered.filter((change) => isDecisionChange(change));
-  const later = ordered.filter((change) => !isDecisionChange(change));
-  const groups: ChangeTimelineGroup[] = [];
-
-  if (now.length) {
-    groups.push({
-      id: "decision-now",
-      title: "先看这些变化",
-      description: "它们更可能直接影响你今天是否出手。",
-      changes: now,
-    });
-  }
-
-  if (later.length) {
-    groups.push({
-      id: "steady-watch",
-      title: "继续跟进",
-      description: "这些变化未必需要立刻行动，但值得留在视线里。",
-      changes: later,
-    });
-  }
-
-  return groups;
 }
 
-export function buildWatchlistBuckets(shows: ShowSummary[], watchlistShowIds: string[], changes: ChangeItem[]): WatchlistBucket[] {
-  const watchlistLookup = new Set(watchlistShowIds);
-  const focusedWatchlist = buildFocusShows(
-    shows.filter((show) => watchlistLookup.has(show.id)),
-    watchlistShowIds,
-    changes,
-    Number.POSITIVE_INFINITY,
-  );
+export function buildCalendarCells(month: string, calendar: CalendarResponse | null, showStateById: UserShowStateMap): Array<CalendarCellModel | null> {
+  if (!month) {
+    return [];
+  }
 
-  const buckets: WatchlistBucket[] = [
-    {
-      id: "today",
-      title: "需要今天看",
-      description: "有新变化，或者已经接近出手窗口。",
-      items: [],
-    },
-    {
-      id: "week",
-      title: "本周继续跟",
-      description: "还没到立刻决策，但这一周别让它消失在视线外。",
-      items: [],
-    },
-    {
-      id: "later",
-      title: "先稳住",
-      description: "暂时没有强信号，等下一次变化再抬头。",
-      items: [],
-    },
-  ];
-
-  focusedWatchlist.forEach((item) => {
-    if (item.urgency.tone === "alert") {
-      buckets[0].items.push(item);
-      return;
-    }
-
-    if (item.urgency.tone === "watch") {
-      buckets[1].items.push(item);
-      return;
-    }
-
-    buckets[2].items.push(item);
-  });
-
-  return buckets.filter((bucket) => bucket.items.length > 0);
-}
-
-export function buildCalendarCells(month: string) {
-  if (!month) return [];
   const [year, monthValue] = month.split("-").map(Number);
   const firstDay = new Date(year, monthValue - 1, 1);
   const lastDay = new Date(year, monthValue, 0);
-  const leading = Array.from({ length: firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1 }, () => "");
+  const leadingBlankCount = firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1;
+  const leading = Array.from({ length: leadingBlankCount }, () => null);
+
   const days = Array.from({ length: lastDay.getDate() }, (_, index) => {
-    const day = String(index + 1).padStart(2, "0");
-    return `${month}-${day}`;
+    const date = `${month}-${String(index + 1).padStart(2, "0")}`;
+    const dayEvents = calendar?.events_by_date[date] ?? [];
+
+    const markerTone = dayEvents.some((event) => getEventStatus(event, showStateById) === "bought")
+      ? "bought"
+      : dayEvents.some((event) => getEventStatus(event, showStateById) === "watch")
+        ? "watch"
+        : dayEvents.length > 0 && getDaysUntil(date) >= 0 && getDaysUntil(date) <= 7
+          ? "soon"
+          : null;
+
+    const markerLabel =
+      markerTone === "bought"
+        ? "已买"
+        : markerTone === "watch"
+          ? "想看"
+          : markerTone === "soon"
+            ? "本周"
+            : "";
+
+    return {
+      date,
+      event_count: dayEvents.length,
+      marker_label: markerLabel,
+      marker_tone: markerTone,
+    } satisfies CalendarCellModel;
   });
+
   return [...leading, ...days];
+}
+
+export function buildPersonalShowCards(shows: ShowSummary[], showStateById: UserShowStateMap, status: UserShowStatus): PersonalShowCardModel[] {
+  return shows
+    .filter((show) => showStateById[show.id]?.status === status)
+    .map((show) => {
+      const stored = showStateById[show.id];
+      const daysUntil = getDaysUntil(show.next_event_date || show.next_event_at);
+
+      return {
+        show,
+        status,
+        primary_label: status === "seen" ? `已看 · ${stored.updated_at.slice(0, 10)}` : show.next_event_label || "场次待定",
+        secondary_label:
+          status === "seen"
+            ? `归档记录 · ${show.venue_name || show.venue_summary || "场馆待定"}`
+            : `${formatCountdown(daysUntil)} · ${show.venue_name || show.venue_summary || "场馆待定"}`,
+        updated_at: stored.updated_at,
+      };
+    })
+    .sort((left, right) => {
+      if (status === "seen") {
+        return toDateValue(right.updated_at) - toDateValue(left.updated_at);
+      }
+      return getDaysUntil(left.show.next_event_date || left.show.next_event_at) - getDaysUntil(right.show.next_event_date || right.show.next_event_at);
+    });
+}
+
+export function buildChangePreview(changes: ChangeItem[], limit = 4) {
+  return [...changes]
+    .sort((left, right) => getChangePriority(left) - getChangePriority(right) || toDateValue(right.detected_at) - toDateValue(left.detected_at))
+    .slice(0, limit);
+}
+
+export function buildChangeTimelineGroups(changes: ChangeItem[], limit = 100): ChangeTimelineGroup[] {
+  const sorted = [...changes]
+    .sort((left, right) => toDateValue(right.detected_at) - toDateValue(left.detected_at))
+    .slice(0, limit);
+
+  const groups: Record<string, ChangeItem[]> = {
+    urgent: [],
+    watch: [],
+    calm: [],
+  };
+
+  for (const change of sorted) {
+    const priority = getChangePriority(change);
+    if (priority === 0) {
+      groups.urgent.push(change);
+      continue;
+    }
+    if (priority === 1) {
+      groups.watch.push(change);
+      continue;
+    }
+    groups.calm.push(change);
+  }
+
+  return [
+    {
+      id: "decision-now",
+      title: "优先留意",
+      description: "更偏向开票、补票、价格变化和新增场次，适合先看这一组。",
+      changes: groups.urgent,
+    },
+    {
+      id: "watch-next",
+      title: "继续观察",
+      description: "多是时间、场次和演出安排变更，适合持续跟进。",
+      changes: groups.watch,
+    },
+    {
+      id: "later",
+      title: "其他变化",
+      description: "保留最近动态，方便你回看来源和上下文。",
+      changes: groups.calm,
+    },
+  ].filter((group) => group.changes.length > 0);
 }

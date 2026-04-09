@@ -1,6 +1,6 @@
 {
-  "name": "Beijing Theatre Planner",
-  "short_name": "BTP",
+  "name": "Beijing Performance Calendar",
+  "short_name": "Performance Calendar",
   "start_url": "/calendar",
   "display": "standalone",
   "background_color": "#5c4319",

@@ -1,15 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { formatSyncStatus } from "../lib/format";
-import { loadWatchlist, saveWatchlist } from "../lib/storage";
-import type { AppShellContext as AppShellContextValue, MetaResponse } from "../types";
-import { ThemePicker } from "./ThemePicker";
+import { loadShowStates, saveShowStates } from "../lib/storage";
+import type { AppShellContext as AppShellContextValue, MetaResponse, UserShowStateMap, UserShowStatus } from "../types";
 
 const navItems = [
-  { to: "/calendar", label: "总览", sublabel: "决策驾驶舱" },
-  { to: "/watchlist", label: "想看", sublabel: "我的优先级" },
-  { to: "/changes", label: "变化", sublabel: "最近信号" },
+  { to: "/calendar", label: "剧历" },
+  { to: "/changes", label: "变化" },
+  { to: "/me", label: "我的" },
 ];
 
 export function AppShell() {
@@ -17,25 +16,30 @@ export function AppShell() {
   const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [metaLoading, setMetaLoading] = useState(true);
   const [metaError, setMetaError] = useState("");
-  const [watchlistShowIds, setWatchlistShowIds] = useState<string[]>(() => loadWatchlist());
+  const [showStateById, setShowStateById] = useState<UserShowStateMap>(() => loadShowStates());
 
   useEffect(() => {
     let cancelled = false;
+
     api
       .getMeta()
       .then((nextMeta) => {
-        if (!cancelled) {
-          setMeta(nextMeta);
-          setMetaError("");
+        if (cancelled) {
+          return;
         }
+        setMeta(nextMeta);
+        setMetaError("");
       })
       .catch((error: Error) => {
-        if (!cancelled) {
-          setMetaError(error.message);
+        if (cancelled) {
+          return;
         }
+        setMetaError(error.message);
       })
       .finally(() => {
-        if (!cancelled) setMetaLoading(false);
+        if (!cancelled) {
+          setMetaLoading(false);
+        }
       });
 
     return () => {
@@ -43,45 +47,86 @@ export function AppShell() {
     };
   }, []);
 
-  const toggleWatchlist = (showId: string) => {
-    setWatchlistShowIds((current) => {
-      const next = current.includes(showId) ? current.filter((item) => item !== showId) : [...current, showId];
-      saveWatchlist(next);
+  const setShowStatus = (showId: string, status: UserShowStatus) => {
+    setShowStateById((current) => {
+      const next = {
+        ...current,
+        [showId]: {
+          status,
+          updated_at: new Date().toISOString(),
+        },
+      };
+      saveShowStates(next);
       return next;
     });
   };
 
+  const clearShowStatus = (showId: string) => {
+    setShowStateById((current) => {
+      const next = { ...current };
+      delete next[showId];
+      saveShowStates(next);
+      return next;
+    });
+  };
+
+  const getShowState = (showId: string) => showStateById[showId] ?? null;
+  const getShowStatus = (showId: string) => showStateById[showId]?.status ?? null;
+
+  const watchlistShowIds = useMemo(
+    () =>
+      Object.entries(showStateById)
+        .filter(([, value]) => value.status === "watch")
+        .map(([showId]) => showId),
+    [showStateById],
+  );
+
+  const toggleWatchlist = (showId: string) => {
+    if (getShowStatus(showId) === "watch") {
+      clearShowStatus(showId);
+      return;
+    }
+    setShowStatus(showId, "watch");
+  };
+
+  const contextValue = {
+    meta,
+    metaLoading,
+    metaError,
+    showStateById,
+    getShowState,
+    getShowStatus,
+    setShowStatus,
+    clearShowStatus,
+    watchlistShowIds,
+    toggleWatchlist,
+  } satisfies AppShellContextValue;
+
   return (
     <div className="app-shell">
-      <header className="shell-header">
-        <div className="brand-lockup">
-          <div>
-            <p className="eyebrow">Beijing Theatre Planner</p>
-            <h1>{meta?.app_title ?? "Beijing Theatre Planner"}</h1>
-            <p className="hero-copy">
-              {meta?.app_description ?? "把分散的演出排期、票务状态和变化信号收拢成一个更轻松的观演决策台。"}
-            </p>
-          </div>
-          <div className="status-chip-row">
-            <span className="status-pill">{formatSyncStatus(meta?.latest_sync.status)}</span>
-            <span className="status-pill subtle">{meta?.generated_at_label ?? "等待同步"}</span>
-          </div>
+      <header className="app-topbar">
+        <div>
+          <p className="app-topbar-label">北京演出日历</p>
+          <h1 className="app-topbar-title">先看这周该处理什么</h1>
         </div>
-        {metaError ? <p className="inline-error">元信息加载失败：{metaError}</p> : null}
-        <ThemePicker />
+        <div className="app-topbar-meta">
+          <span className="status-badge status-badge-neutral">{formatSyncStatus(meta?.latest_sync.status)}</span>
+          <small>{meta?.generated_at_label ?? "等待同步"}</small>
+        </div>
       </header>
 
+      {metaError ? <p className="inline-error">元数据加载失败：{metaError}</p> : null}
+
       <main className="screen">
-        <Outlet context={{ meta, metaLoading, metaError, watchlistShowIds, toggleWatchlist } satisfies AppShellContextValue} />
+        <Outlet context={contextValue} />
       </main>
 
       <nav className="bottom-nav">
         {navItems.map((item) => {
-          const active = location.pathname.startsWith(item.to);
+          const active = location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
           return (
             <NavLink key={item.to} to={item.to} className={`bottom-link ${active ? "is-active" : ""}`}>
-              <strong>{item.label}</strong>
-              <span>{item.sublabel}</span>
+              {item.label}
             </NavLink>
           );
         })}

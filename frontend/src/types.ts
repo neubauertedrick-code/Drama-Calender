@@ -1,6 +1,16 @@
 export type SourceOption = {
   key: string;
   label: string;
+  kind?: string;
+  city?: string;
+};
+
+export type ConnectorOption = {
+  key: string;
+  label: string;
+  kind: string;
+  city: string;
+  source_key: string;
 };
 
 export type Stats = {
@@ -12,6 +22,7 @@ export type Stats = {
   changed_show_count: number;
   by_source: Record<string, number>;
   by_genre: Record<string, number>;
+  by_category?: Record<string, number>;
 };
 
 export type LatestSync = {
@@ -27,6 +38,11 @@ export type MetaResponse = {
   generated_at: string;
   generated_at_label: string;
   sources: SourceOption[];
+  connectors: ConnectorOption[];
+  categories: string[];
+  venues: string[];
+  districts: string[];
+  connector_kinds: string[];
   stats: Stats;
   months: string[];
   notes: string[];
@@ -38,8 +54,14 @@ export type ShowSummary = {
   title: string;
   short_title: string;
   genre: string;
+  category: string;
   source: string;
   source_key: string;
+  connector_key: string;
+  connector_kind: string;
+  city: string;
+  district: string;
+  venue_name: string;
   poster_url: string;
   detail_url: string;
   booking_url: string;
@@ -52,6 +74,8 @@ export type ShowSummary = {
   status_summary: string;
   venue_summary: string;
   event_count: number;
+  platform_count: number;
+  available_platforms: string[];
   has_new_event: boolean;
   is_new_show: boolean;
   latest_change_at: string;
@@ -66,9 +90,15 @@ export type EventItem = {
   title: string;
   short_title: string;
   genre: string;
+  category: string;
   source: string;
   source_key: string;
+  connector_key: string;
+  connector_kind: string;
+  city: string;
+  district: string;
   venue: string;
+  venue_name: string;
   date: string;
   time: string | null;
   time_label: string;
@@ -106,6 +136,7 @@ export type PriceSnapshotItem = {
   show_id: string;
   event_id: string;
   platform: string;
+  platform_name: string;
   price_summary: string;
   price_min: number | null;
   price_max: number | null;
@@ -115,6 +146,40 @@ export type PriceSnapshotItem = {
   time: string | null;
   time_label: string;
   venue: string;
+  title: string;
+  short_title: string;
+};
+
+export type TicketTierItem = {
+  label: string;
+  price: number | null;
+  price_text: string;
+  status: string;
+};
+
+export type TicketingOfferItem = {
+  id: string;
+  show_id: string;
+  event_id: string;
+  source_key: string;
+  connector_key: string;
+  connector_kind: string;
+  platform_key: string;
+  platform_name: string;
+  booking_url: string;
+  seat_map_url: string;
+  price_summary: string;
+  price_min: number | null;
+  price_max: number | null;
+  status: string;
+  captured_at: string;
+  ticket_tiers: TicketTierItem[];
+  date: string;
+  time: string | null;
+  time_label: string;
+  venue_name: string;
+  district: string;
+  category: string;
   title: string;
   short_title: string;
 };
@@ -148,6 +213,9 @@ export type CalendarResponse = {
   months: string[];
   selected_month: string;
   selected_source_key: string;
+  selected_category: string;
+  selected_venue_name: string;
+  selected_district: string;
   day_summaries: DaySummary[];
   events_by_date: Record<string, EventItem[]>;
 };
@@ -164,6 +232,7 @@ export type ShowDetailResponse = {
   show: ShowSummary;
   events: EventItem[];
   changes: ChangeItem[];
+  ticketing_offers: TicketingOfferItem[];
   price_snapshots: PriceSnapshotItem[];
   signals: SignalItem[];
 };
@@ -239,6 +308,51 @@ export type ThemeDefinition = {
   tokens: ThemeTokens;
 };
 
+export type UserShowStatus = "watch" | "bought" | "seen";
+
+export type UserShowState = {
+  status: UserShowStatus;
+  updated_at: string;
+};
+
+export type UserShowStateMap = Record<string, UserShowState>;
+
+export type HomeSummaryModel = {
+  today_label: string;
+  week_event_count: number;
+  watch_count: number;
+  bought_count: number;
+};
+
+export type HomeEventCardModel = {
+  event: EventItem;
+  status: UserShowStatus | null;
+  countdown_label: string;
+};
+
+export type HomeReminderModel = {
+  show: ShowSummary;
+  status: UserShowStatus;
+  title: string;
+  detail: string;
+  countdown_label: string;
+};
+
+export type CalendarCellModel = {
+  date: string;
+  event_count: number;
+  marker_label: string;
+  marker_tone: UserShowStatus | "soon" | null;
+};
+
+export type PersonalShowCardModel = {
+  show: ShowSummary;
+  status: UserShowStatus;
+  primary_label: string;
+  secondary_label: string;
+  updated_at: string;
+};
+
 export type UrgencyTone = "alert" | "watch" | "calm";
 
 export type UrgencyTag = {
@@ -282,6 +396,11 @@ export type AppShellContext = {
   meta: MetaResponse | null;
   metaLoading: boolean;
   metaError: string;
+  showStateById: UserShowStateMap;
+  getShowState: (showId: string) => UserShowState | null;
+  getShowStatus: (showId: string) => UserShowStatus | null;
+  setShowStatus: (showId: string, status: UserShowStatus) => void;
+  clearShowStatus: (showId: string) => void;
   watchlistShowIds: string[];
   toggleWatchlist: (showId: string) => void;
 };

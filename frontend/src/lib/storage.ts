@@ -1,16 +1,17 @@
-import type { ThemeId } from "../types";
+import type { ThemeId, UserShowStateMap } from "../types";
 import { DEFAULT_THEME_ID, themeRegistry } from "../theme/themes";
 
-const STORAGE_KEY = "beijing-theatre-planner-mobile-v2";
+const STORAGE_KEY = "beijing-performance-calendar-mobile-v3";
 
 type PersistedState = {
-  watchlist_show_ids: string[];
-  preferred_theme: ThemeId;
+  watchlist_show_ids?: string[];
+  show_states?: UserShowStateMap;
+  preferred_theme?: ThemeId;
 };
 
-function loadState(): Partial<PersistedState> {
+function loadState(): PersistedState {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") as Partial<PersistedState>;
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") as PersistedState;
   } catch {
     return {};
   }
@@ -21,13 +22,66 @@ function saveState(partialState: Partial<PersistedState>) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...currentState, ...partialState }));
 }
 
-export function loadWatchlist(): string[] {
+function normalizeShowStates(showStates: unknown): UserShowStateMap {
+  if (!showStates || typeof showStates !== "object") {
+    return {};
+  }
+
+  const normalized: UserShowStateMap = {};
+  for (const [showId, rawState] of Object.entries(showStates as Record<string, unknown>)) {
+    if (!rawState || typeof rawState !== "object") continue;
+    const candidate = rawState as { status?: string; updated_at?: string };
+    if (!candidate.status || !["watch", "bought", "seen"].includes(candidate.status)) continue;
+    normalized[showId] = {
+      status: candidate.status as "watch" | "bought" | "seen",
+      updated_at: candidate.updated_at || new Date().toISOString(),
+    };
+  }
+  return normalized;
+}
+
+export function loadShowStates(): UserShowStateMap {
   const parsed = loadState();
-  return Array.isArray(parsed.watchlist_show_ids) ? parsed.watchlist_show_ids : [];
+  const states = normalizeShowStates(parsed.show_states);
+  if (Object.keys(states).length) {
+    return states;
+  }
+
+  const watchlist = Array.isArray(parsed.watchlist_show_ids) ? parsed.watchlist_show_ids : [];
+  const migrated: UserShowStateMap = {};
+  const now = new Date().toISOString();
+  for (const showId of watchlist) {
+    migrated[showId] = { status: "watch", updated_at: now };
+  }
+  return migrated;
+}
+
+export function saveShowStates(showStates: UserShowStateMap) {
+  saveState({ show_states: showStates });
+}
+
+export function loadWatchlist(): string[] {
+  return Object.entries(loadShowStates())
+    .filter(([, value]) => value.status === "watch")
+    .map(([showId]) => showId);
 }
 
 export function saveWatchlist(showIds: string[]) {
-  saveState({ watchlist_show_ids: showIds });
+  const currentStates = loadShowStates();
+  const nextStates: UserShowStateMap = {};
+
+  for (const [showId, showState] of Object.entries(currentStates)) {
+    if (showState.status !== "watch") {
+      nextStates[showId] = showState;
+    }
+  }
+
+  const now = new Date().toISOString();
+  for (const showId of showIds) {
+    nextStates[showId] = { status: "watch", updated_at: now };
+  }
+
+  saveState({ watchlist_show_ids: showIds, show_states: nextStates });
 }
 
 export function loadPreferredTheme(): ThemeId {

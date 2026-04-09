@@ -2,6 +2,14 @@ import type { CalendarResponse, ChangesResponse, MetaResponse, ShowDetailRespons
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
+export type BrowseFilters = {
+  month?: string;
+  sourceKey?: string;
+  category?: string;
+  venueName?: string;
+  district?: string;
+};
+
 async function request<T>(path: string): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`);
   if (!response.ok) {
@@ -12,16 +20,22 @@ async function request<T>(path: string): Promise<T> {
 
 export const api = {
   getMeta: () => request<MetaResponse>("/api/meta"),
-  getCalendar: (month?: string, sourceKey = "all") => {
+  getCalendar: (filters: BrowseFilters = {}) => {
     const params = new URLSearchParams();
-    if (month) params.set("month", month);
-    if (sourceKey) params.set("source_key", sourceKey);
+    if (filters.month) params.set("month", filters.month);
+    if (filters.sourceKey) params.set("source_key", filters.sourceKey);
+    if (filters.category) params.set("category", filters.category);
+    if (filters.venueName) params.set("venue_name", filters.venueName);
+    if (filters.district) params.set("district", filters.district);
     return request<CalendarResponse>(`/api/calendar?${params.toString()}`);
   },
-  getShows: (month?: string, sourceKey = "all") => {
+  getShows: (filters: BrowseFilters = {}) => {
     const params = new URLSearchParams();
-    if (month) params.set("month", month);
-    if (sourceKey) params.set("source_key", sourceKey);
+    if (filters.month) params.set("month", filters.month);
+    if (filters.sourceKey) params.set("source_key", filters.sourceKey);
+    if (filters.category) params.set("category", filters.category);
+    if (filters.venueName) params.set("venue_name", filters.venueName);
+    if (filters.district) params.set("district", filters.district);
     return request<ShowsResponse>(`/api/shows?${params.toString()}`);
   },
   getShowDetail: (showId: string) => request<ShowDetailResponse>(`/api/shows/${encodeURIComponent(showId)}`),
