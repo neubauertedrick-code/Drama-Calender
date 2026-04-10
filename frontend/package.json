@@ -10,10 +10,14 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -b",
+    "typecheck:e2e": "tsc -p tsconfig.playwright.json --noEmit",
     "build": "tsc -b && vite build --configLoader native",
     "lint": "eslint .",
     "check": "npm run typecheck && npm run lint && npm run build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:e2e": "playwright test",
+    "test:smoke": "playwright test tests/smoke --project=chromium --reporter=line",
+    "test:smoke:list": "playwright test tests/smoke --project=chromium --list"
   },
   "dependencies": {
     "react": "^19.2.4",
@@ -22,6 +26,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@playwright/test": "^1.59.1",
     "@types/node": "^24.12.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

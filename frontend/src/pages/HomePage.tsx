@@ -1,96 +1,314 @@
-import { useEffect, useMemo, useState } from "react";
+import { startTransition, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShowStateActions } from "../components/ShowStateActions";
-import { ShowStateBadge } from "../components/ShowStateBadge";
 import { useAppShellContext } from "../components/useAppShellContext";
 import { api } from "../lib/api";
-import {
-  buildPersonalCalendarListItems,
-  buildPersonalCalendarMonthCells,
-  buildPersonalCalendarWeekLaneItems,
-  findBestSelectedDate,
-  getCurrentMonthKey,
-  getMonthWindowKeys,
-  getTodayKey,
-  getWeekDateKeys,
-} from "../lib/dashboard";
-import {
-  formatDateTimeLabel,
-  formatMonthDayLabel,
-  formatMonthLabel,
-  formatShortWeekday,
-  formatWeekLabel,
-} from "../lib/format";
-import type { CalendarResponse, PersonalCalendarListItem, PersonalCalendarView } from "../types";
+import { buildChangePreview, buildPersonalCalendarListItems, getCurrentMonthKey, getMonthWindowKeys, getTodayKey } from "../lib/dashboard";
+import type { CalendarResponse, ChangeItem, PersonalCalendarListItem } from "../types";
 
-const WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
-const EMPTY_MONTHS: string[] = [];
-const VIEW_OPTIONS: Array<{ value: PersonalCalendarView; label: string }> = [
-  { value: "list", label: "列表" },
-  { value: "overview", label: "总览" },
-  { value: "week", label: "周视图" },
-];
+type HomeWeekDayModel = {
+  date: string;
+  weekdayLabel: string;
+  dayLabel: string;
+  isOutsideMonth: boolean;
+  isToday: boolean;
+  isSelected: boolean;
+  boughtCount: number;
+};
 
-function pickInitialMonth(months: string[]) {
-  const currentMonth = getCurrentMonthKey();
-  return months.includes(currentMonth) ? currentMonth : months[0] ?? "";
+type HomeAlertStripModel = {
+  label: string;
+  message: string;
+  isPlaceholder: boolean;
+};
+
+type HomeTicketFolderCardModel = {
+  id: string;
+  showId: string;
+  badgeLabel: string;
+  timeLabel: string;
+  title: string;
+  venueLabel: string;
+  seatLabel: string;
+  statusLabel: string;
+  ticketLabel: string;
+};
+
+type IconProps = {
+  className?: string;
+};
+
+const monthLabelFormatter = new Intl.DateTimeFormat("en-US", { month: "short" });
+const weekdayLabelFormatter = new Intl.DateTimeFormat("en-US", { weekday: "short" });
+const fullDateFormatter = new Intl.DateTimeFormat("zh-CN", {
+  month: "long",
+  day: "numeric",
+  weekday: "long",
+});
+
+function getDateValue(value: string) {
+  return new Date(`${value}T12:00:00`);
 }
 
-function groupItemsByDate(items: PersonalCalendarListItem[]) {
-  const grouped = new Map<string, PersonalCalendarListItem[]>();
+function getWeekDateKeys(dateKey: string) {
+  const anchor = getDateValue(dateKey);
+  const firstDay = new Date(anchor);
+  firstDay.setDate(anchor.getDate() - anchor.getDay());
 
-  for (const item of items) {
-    const bucket = grouped.get(item.event.date) ?? [];
-    bucket.push(item);
-    grouped.set(item.event.date, bucket);
+  return Array.from({ length: 7 }, (_, index) => {
+    const next = new Date(firstDay);
+    next.setDate(firstDay.getDate() + index);
+    const year = next.getFullYear();
+    const month = String(next.getMonth() + 1).padStart(2, "0");
+    const day = String(next.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  });
+}
+
+function formatHeaderDay(value: string) {
+  return String(getDateValue(value).getDate()).padStart(2, "0");
+}
+
+function formatHeaderMonth(value: string) {
+  return monthLabelFormatter.format(getDateValue(value)).toUpperCase();
+}
+
+function formatHeaderYear(value: string) {
+  return String(getDateValue(value).getFullYear());
+}
+
+function formatWeekdayLabel(value: string) {
+  return weekdayLabelFormatter.format(getDateValue(value)).toUpperCase();
+}
+
+function formatDayLabel(value: string) {
+  return String(getDateValue(value).getDate()).padStart(2, "0");
+}
+
+function formatFullDate(value: string) {
+  return fullDateFormatter.format(getDateValue(value));
+}
+
+function formatTicketBadge(date: string, todayKey: string) {
+  if (date < todayKey) {
+    return "PAST";
+  }
+  if (date === todayKey) {
+    return "TODAY";
+  }
+  return "UPCOMING";
+}
+
+function buildAlertStripModel(changes: ChangeItem[]) {
+  const [priorityChange] = buildChangePreview(changes, 1);
+
+  if (priorityChange) {
+    return {
+      label: priorityChange.label || "突发消息",
+      message: priorityChange.summary,
+      isPlaceholder: false,
+    } satisfies HomeAlertStripModel;
   }
 
-  return [...grouped.entries()].map(([date, dateItems]) => ({
+  return {
+    label: "突发消息",
+    message: "暂时没有新的突发提醒，后续这里统一承接首页消息。",
+    isPlaceholder: true,
+  } satisfies HomeAlertStripModel;
+}
+
+function buildWeekDayModels(
+  weekDates: string[],
+  displayMonthKey: string,
+  selectedDate: string,
+  todayKey: string,
+  boughtCountByDate: Map<string, number>,
+) {
+  return weekDates.map((date) => ({
     date,
-    items: dateItems,
-  }));
+    weekdayLabel: formatWeekdayLabel(date),
+    dayLabel: formatDayLabel(date),
+    isOutsideMonth: !date.startsWith(displayMonthKey),
+    isToday: date === todayKey,
+    isSelected: date === selectedDate,
+    boughtCount: boughtCountByDate.get(date) ?? 0,
+  })) satisfies HomeWeekDayModel[];
 }
 
-function getMonthSwitchLabel(months: string[], activeMonth: string, offset: -1 | 1) {
-  const currentIndex = months.indexOf(activeMonth);
-  const nextIndex = currentIndex + offset;
-  if (currentIndex < 0 || nextIndex < 0 || nextIndex >= months.length) {
-    return "";
-  }
-  return months[nextIndex];
+function buildTicketFolderCards(items: PersonalCalendarListItem[], todayKey: string) {
+  return items.map((item) => ({
+    id: item.event.id,
+    showId: item.event.show_id,
+    badgeLabel: formatTicketBadge(item.event.date, todayKey),
+    timeLabel: item.event.time || "时间待定",
+    title: item.event.short_title || item.event.title,
+    venueLabel: item.event.venue_name || item.event.venue || "场馆待定",
+    seatLabel: "待同步",
+    statusLabel: item.event.date < todayKey ? "已过场" : "已买",
+    ticketLabel: "DIGITAL TICKET",
+  })) satisfies HomeTicketFolderCardModel[];
 }
 
-function filterItemsByMonth(items: PersonalCalendarListItem[], month: string) {
-  return items.filter((item) => item.event.date.startsWith(month));
+function BellIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M12 4a4 4 0 0 0-4 4v1.1c0 .9-.3 1.8-.8 2.6L6 13.5V15h12v-1.5l-1.2-1.8c-.5-.8-.8-1.7-.8-2.6V8a4 4 0 0 0-4-4Zm0 16a2.5 2.5 0 0 1-2.3-1.5h4.6A2.5 2.5 0 0 1 12 20Z"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.7"
+      />
+    </svg>
+  );
+}
+
+function AvatarIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M12 12a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Zm0 2c-3.3 0-6 2.1-6 4.7V20h12v-1.3c0-2.6-2.7-4.7-6-4.7Z"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.7"
+      />
+    </svg>
+  );
+}
+
+function WeekModeIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4" y="6" width="16" height="13" rx="3" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M8 4v4M16 4v4M4 10h16" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
+    </svg>
+  );
+}
+
+function MonthModeIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 8h12M6 12h12M6 16h12" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.9" />
+    </svg>
+  );
+}
+
+function YearModeIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="5" y="5" width="5" height="5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <rect x="14" y="5" width="5" height="5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <rect x="5" y="14" width="5" height="5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <rect x="14" y="14" width="5" height="5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+    </svg>
+  );
+}
+
+function TicketIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M5 8.5A2.5 2.5 0 0 0 7.5 11v2A2.5 2.5 0 0 0 5 15.5V18h14v-2.5A2.5 2.5 0 0 0 16.5 13v-2A2.5 2.5 0 0 0 19 8.5V6H5v2.5Z"
+        fill="none"
+        stroke="currentColor"
+        strokeLinejoin="round"
+        strokeWidth="1.7"
+      />
+      <path d="M12 6v12" fill="none" stroke="currentColor" strokeDasharray="2.2 2.2" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+type HomeViewModeButtonProps = {
+  label: string;
+  icon: React.ComponentType<IconProps>;
+  active?: boolean;
+};
+
+function HomeViewModeButton({ label, icon: Icon, active = false }: HomeViewModeButtonProps) {
+  return (
+    <button type="button" className={`home-view-mode-button ${active ? "is-active" : "is-placeholder"}`} aria-pressed={active}>
+      <Icon className="home-view-mode-icon" />
+      <span>{label}</span>
+    </button>
+  );
+}
+
+type HomeWeekDayButtonProps = {
+  day: HomeWeekDayModel;
+  onSelect: (date: string) => void;
+};
+
+function HomeWeekDayButton({ day, onSelect }: HomeWeekDayButtonProps) {
+  return (
+    <button
+      type="button"
+      className={`home-week-day-button ${day.isOutsideMonth ? "is-outside-month" : ""} ${day.isToday ? "is-today" : ""} ${day.isSelected ? "is-selected" : ""}`}
+      onClick={() => onSelect(day.date)}
+      data-week-date={day.date}
+    >
+      <span className="home-week-day-label">{day.weekdayLabel}</span>
+      <strong className="home-week-day-number">{day.dayLabel}</strong>
+      <span className={`home-week-day-dot ${day.boughtCount ? "has-bought" : ""}`} aria-hidden="true" />
+    </button>
+  );
+}
+
+type HomeTicketFolderCardProps = {
+  card: HomeTicketFolderCardModel;
+};
+
+function HomeTicketFolderCard({ card }: HomeTicketFolderCardProps) {
+  return (
+    <article className="home-ticket-card" data-ticket-card={card.id}>
+      <div className="home-ticket-card-top">
+        <span className="home-ticket-badge">{card.badgeLabel}</span>
+        <div className="home-ticket-thumb" aria-hidden="true" />
+      </div>
+
+      <div className="home-ticket-card-copy">
+        <strong className="home-ticket-time">{card.timeLabel}</strong>
+        <h3 className="home-ticket-title">{card.title}</h3>
+        <p className="home-ticket-venue">{card.venueLabel}</p>
+      </div>
+
+      <div className="home-ticket-meta-grid">
+        <div className="home-ticket-meta-block">
+          <span>SEAT</span>
+          <strong>{card.seatLabel}</strong>
+        </div>
+        <div className="home-ticket-meta-block">
+          <span>STATUS</span>
+          <strong>{card.statusLabel}</strong>
+        </div>
+      </div>
+
+      <Link className="home-ticket-action" to={`/shows/${encodeURIComponent(card.showId)}`}>
+        <TicketIcon className="home-ticket-action-icon" />
+        <span>{card.ticketLabel}</span>
+      </Link>
+    </article>
+  );
 }
 
 export function HomePage() {
-  const { meta, showStateById, getShowStatus, setShowStatus, clearShowStatus } = useAppShellContext();
-  const [activeView, setActiveView] = useState<PersonalCalendarView>("overview");
-  const [activeMonth, setActiveMonth] = useState("");
-  const [selectedDate, setSelectedDate] = useState("");
+  const { showStateById } = useAppShellContext();
+  const todayKey = getTodayKey();
+  const displayMonthKey = getCurrentMonthKey();
+  const [selectedDateState, setSelectedDateState] = useState(todayKey);
   const [monthCalendars, setMonthCalendars] = useState<Record<string, CalendarResponse | null>>({});
-  const [loading, setLoading] = useState(false);
+  const [changes, setChanges] = useState<ChangeItem[]>([]);
   const [error, setError] = useState("");
 
-  const availableMonths = meta?.months ?? EMPTY_MONTHS;
-  const resolvedActiveMonth = activeMonth || pickInitialMonth(availableMonths);
-  const todayKey = getTodayKey();
-  const monthStartDate = resolvedActiveMonth ? `${resolvedActiveMonth}-01` : todayKey;
-  const watchedCount = Object.values(showStateById).filter((item) => item.status === "watch").length;
-  const boughtCount = Object.values(showStateById).filter((item) => item.status === "bought").length;
-  const hasPersonalShows = watchedCount + boughtCount > 0;
-
-  const monthWindow = useMemo(
-    () => getMonthWindowKeys(resolvedActiveMonth).filter((month) => availableMonths.includes(month)),
-    [availableMonths, resolvedActiveMonth],
-  );
+  const weekDates = useMemo(() => getWeekDateKeys(todayKey), [todayKey]);
+  const weekDateSet = useMemo(() => new Set(weekDates), [weekDates]);
+  const selectedDate = weekDateSet.has(selectedDateState) ? selectedDateState : todayKey;
+  const monthWindow = useMemo(() => getMonthWindowKeys(displayMonthKey), [displayMonthKey]);
+  const loading = monthWindow.some((month) => !(month in monthCalendars));
 
   useEffect(() => {
-    if (!monthWindow.length) {
-      return;
-    }
-
     let cancelled = false;
 
     Promise.all(
@@ -102,530 +320,173 @@ export function HomePage() {
           return [month, null] as const;
         }
       }),
-    )
-      .then((entries) => {
-        if (cancelled) {
-          return;
-        }
+    ).then((entries) => {
+      if (cancelled) {
+        return;
+      }
 
-        setMonthCalendars(Object.fromEntries(entries));
+      setMonthCalendars((current) => ({
+        ...current,
+        ...Object.fromEntries(entries),
+      }));
 
-        if (entries.some(([, response]) => !response)) {
-          setError("部分月份加载失败，下面先展示已拿到的个人剧历。");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
+      if (entries.some(([, response]) => !response)) {
+        setError("部分周视图数据加载失败，首页先展示当前拿到的内容。");
+      } else {
+        setError("");
+      }
+    });
 
     return () => {
       cancelled = true;
     };
   }, [monthWindow]);
 
-  const activeCalendar = resolvedActiveMonth ? monthCalendars[resolvedActiveMonth] ?? null : null;
-  const resolvedSelectedDate = useMemo(
-    () => findBestSelectedDate(resolvedActiveMonth, activeCalendar, showStateById, selectedDate),
-    [activeCalendar, resolvedActiveMonth, selectedDate, showStateById],
-  );
+  useEffect(() => {
+    let cancelled = false;
 
-  const monthCells = useMemo(
-    () => buildPersonalCalendarMonthCells(resolvedActiveMonth, activeCalendar, showStateById),
-    [activeCalendar, resolvedActiveMonth, showStateById],
-  );
+    api
+      .getChanges("all", 8)
+      .then((response) => {
+        if (!cancelled) {
+          setChanges(response.changes);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setChanges([]);
+        }
+      });
 
-  const monthPersonalItems = useMemo(
-    () =>
-      filterItemsByMonth(
-        buildPersonalCalendarListItems(monthCalendars, showStateById, monthStartDate, 40),
-        resolvedActiveMonth,
-      ),
-    [monthCalendars, monthStartDate, resolvedActiveMonth, showStateById],
-  );
-
-  const listItems = useMemo(
-    () =>
-      filterItemsByMonth(
-        buildPersonalCalendarListItems(monthCalendars, showStateById, resolvedSelectedDate || monthStartDate, 40),
-        resolvedActiveMonth,
-      ),
-    [monthCalendars, monthStartDate, resolvedActiveMonth, resolvedSelectedDate, showStateById],
-  );
-
-  const selectedDayItems = useMemo(
-    () => monthPersonalItems.filter((item) => item.event.date === resolvedSelectedDate),
-    [monthPersonalItems, resolvedSelectedDate],
-  );
-
-  const weekDates = useMemo(() => getWeekDateKeys(resolvedSelectedDate || todayKey), [resolvedSelectedDate, todayKey]);
-  const weekItems = useMemo(
-    () => buildPersonalCalendarWeekLaneItems(monthCalendars, showStateById, resolvedSelectedDate || todayKey),
-    [monthCalendars, resolvedSelectedDate, showStateById, todayKey],
-  );
-
-  const weekAllDayItems = weekItems.filter((item) => item.all_day);
-  const weekTimedItems = weekItems.filter((item) => !item.all_day);
-  const listGroups = useMemo(() => groupItemsByDate(listItems), [listItems]);
-  const currentMonthHasItems = monthPersonalItems.length > 0;
-  const weekEventCount = weekItems.length;
-  const upcomingHighlight = listItems[0] ?? monthPersonalItems[0] ?? null;
-  const selectedDayCount = selectedDayItems.length;
-
-  const timelineBounds = useMemo(() => {
-    if (!weekTimedItems.length) {
-      return {
-        startHour: 10,
-        endHour: 22,
-      };
-    }
-
-    const starts = weekTimedItems.map((item) => item.start_minutes);
-    const ends = weekTimedItems.map((item) => item.start_minutes + item.duration_minutes);
-    const startHour = Math.max(8, Math.min(...starts.map((value) => Math.floor(value / 60))) - 1);
-    const endHour = Math.min(23, Math.max(...ends.map((value) => Math.ceil(value / 60))) + 1);
-
-    return {
-      startHour,
-      endHour: Math.max(endHour, startHour + 6),
+    return () => {
+      cancelled = true;
     };
-  }, [weekTimedItems]);
+  }, []);
 
-  const timelineHours = Array.from(
-    { length: timelineBounds.endHour - timelineBounds.startHour + 1 },
-    (_, index) => timelineBounds.startHour + index,
+  const weekItems = useMemo(
+    () =>
+      buildPersonalCalendarListItems(monthCalendars, showStateById, weekDates[0], 8).filter((item) =>
+        weekDateSet.has(item.event.date),
+      ),
+    [monthCalendars, showStateById, weekDateSet, weekDates],
   );
-  const previousMonth = getMonthSwitchLabel(availableMonths, resolvedActiveMonth, -1);
-  const nextMonth = getMonthSwitchLabel(availableMonths, resolvedActiveMonth, 1);
 
-  const startLoading = () => {
-    setLoading(true);
-    setError("");
-  };
+  const boughtItems = useMemo(() => weekItems.filter((item) => item.status === "bought"), [weekItems]);
+  const selectedBoughtItems = useMemo(
+    () => boughtItems.filter((item) => item.event.date === selectedDate),
+    [boughtItems, selectedDate],
+  );
+  const selectedWatchCount = useMemo(
+    () => weekItems.filter((item) => item.status === "watch" && item.event.date === selectedDate).length,
+    [selectedDate, weekItems],
+  );
 
-  const changeMonth = (nextMonthValue: string) => {
-    if (!nextMonthValue || nextMonthValue === resolvedActiveMonth) {
-      return;
+  const boughtCountByDate = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const date of weekDates) {
+      counts.set(date, 0);
     }
+    for (const item of boughtItems) {
+      counts.set(item.event.date, (counts.get(item.event.date) ?? 0) + 1);
+    }
+    return counts;
+  }, [boughtItems, weekDates]);
 
-    startLoading();
-    setActiveMonth(nextMonthValue);
-    setSelectedDate("");
-  };
+  const weekDayModels = useMemo(
+    () => buildWeekDayModels(weekDates, displayMonthKey, selectedDate, todayKey, boughtCountByDate),
+    [boughtCountByDate, displayMonthKey, selectedDate, todayKey, weekDates],
+  );
+  const alertStrip = useMemo(() => buildAlertStripModel(changes), [changes]);
+  const ticketFolders = useMemo(
+    () => buildTicketFolderCards(selectedBoughtItems, todayKey),
+    [selectedBoughtItems, todayKey],
+  );
 
   const selectDate = (date: string) => {
-    const nextMonthValue = date.slice(0, 7);
-    if (availableMonths.includes(nextMonthValue) && nextMonthValue !== resolvedActiveMonth) {
-      startLoading();
-      setActiveMonth(nextMonthValue);
-    }
-
-    setSelectedDate(date);
+    startTransition(() => {
+      setSelectedDateState(date);
+    });
   };
 
   return (
-    <section className="page">
-      <section className="card section-card personal-hero">
-        <div className="personal-hero-top">
-          <div>
-            <p className="page-kicker">个人剧历中心</p>
-            <div className="personal-hero-heading">
-              <h2 className="page-title">{resolvedActiveMonth ? formatMonthLabel(resolvedActiveMonth) : "我的剧历"}</h2>
-              <span className="hero-week-label">{resolvedSelectedDate ? formatWeekLabel(resolvedSelectedDate) : ""}</span>
+    <section className="page home-week-page">
+      <section className="home-week-shell">
+        <header className="home-week-header">
+          <div className="home-week-date-block" aria-label="今天日期">
+            <strong className="home-week-date-day">{formatHeaderDay(todayKey)}</strong>
+            <div className="home-week-date-copy">
+              <span className="home-week-date-month">{formatHeaderMonth(todayKey)}</span>
+              <span className="home-week-date-year">{formatHeaderYear(todayKey)}</span>
             </div>
-            <p className="page-subtitle">先看到当前月和当前这一天，再决定是否继续看这个月的个人安排。</p>
           </div>
 
-          <div className="calendar-nav-inline">
-            <button type="button" className="ghost-button" disabled={!previousMonth} onClick={() => previousMonth && changeMonth(previousMonth)}>
-              上月
-            </button>
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={() => {
-                const currentMonth = pickInitialMonth(availableMonths);
-                if (currentMonth && currentMonth !== resolvedActiveMonth) {
-                  startLoading();
-                  setActiveMonth(currentMonth);
-                }
-                setSelectedDate(todayKey);
-              }}
-            >
-              今天
-            </button>
-            <button type="button" className="ghost-button" disabled={!nextMonth} onClick={() => nextMonth && changeMonth(nextMonth)}>
-              下月
+          <div className="home-week-header-actions">
+            <Link className="home-header-icon-button" to="/changes" aria-label="消息提醒">
+              <BellIcon className="home-header-icon" />
+              {changes.length ? <span className="home-header-icon-badge" aria-hidden="true" /> : null}
+            </Link>
+            <button type="button" className="home-header-avatar" aria-label="个人头像">
+              <AvatarIcon className="home-header-icon" />
             </button>
           </div>
-        </div>
+        </header>
 
-        <div className="meta-pill-row">
-          <span className="meta-pill">已买 {boughtCount}</span>
-          <span className="meta-pill meta-pill-muted">想看未买 {watchedCount}</span>
-          <span className="meta-pill meta-pill-muted">当前日期 {resolvedSelectedDate ? formatMonthDayLabel(resolvedSelectedDate) : "未选择"}</span>
-        </div>
+        <section className="home-view-mode-panel" aria-label="主页模式">
+          <p className="home-view-mode-label">VIEW MODE</p>
+          <div className="home-view-mode-row">
+            <HomeViewModeButton label="周视图" icon={WeekModeIcon} active />
+            <HomeViewModeButton label="月视图" icon={MonthModeIcon} />
+            <HomeViewModeButton label="年视图" icon={YearModeIcon} />
+          </div>
+        </section>
 
-        <div className="hero-summary-grid">
-          <article className="hero-summary-card">
-            <span>本周安排</span>
-            <strong>{weekEventCount}</strong>
-            <small>围绕当前选中周收束</small>
-          </article>
-          <article className="hero-summary-card">
-            <span>当天场次</span>
-            <strong>{selectedDayCount}</strong>
-            <small>只忠实显示当前选中日</small>
-          </article>
-          <article className="hero-summary-card">
-            <span>继续观察</span>
-            <strong>{watchedCount}</strong>
-            <small>先盯变化，再决定是否出手</small>
-          </article>
-        </div>
-
-        {upcomingHighlight ? (
-          <article className="hero-focus-card">
-            <div className="section-title-row">
-              <div>
-                <p className="page-kicker">{upcomingHighlight.status === "bought" ? "最近已买" : "最近该处理"}</p>
-                <h3 className="section-title">{upcomingHighlight.event.short_title || upcomingHighlight.event.title}</h3>
-                <p className="page-subtitle">
-                  {upcomingHighlight.countdown_label} · {formatDateTimeLabel(upcomingHighlight.event.date, upcomingHighlight.event.time)}
-                </p>
-              </div>
-              <ShowStateBadge status={upcomingHighlight.status} />
-            </div>
-
-            <p className="event-meta">
-              {upcomingHighlight.event.venue_name || upcomingHighlight.event.venue || "场馆待定"}
-              {upcomingHighlight.event.district ? ` · ${upcomingHighlight.event.district}` : ""}
-            </p>
-            <p className="event-meta">
-              {upcomingHighlight.event.price || "票价待更新"} · {upcomingHighlight.event.status || "票务状态待确认"}
-            </p>
-
-            <div className="card-actions">
-              <Link className="ghost-link" to={`/shows/${encodeURIComponent(upcomingHighlight.event.show_id)}`}>
-                查看详情
-              </Link>
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={() => setActiveView(upcomingHighlight.status === "bought" ? "week" : "list")}
-              >
-                {upcomingHighlight.status === "bought" ? "切到周视图" : "切到列表"}
-              </button>
-            </div>
-          </article>
-        ) : (
-          <div className="hero-focus-note">这个月还没有个人场次，先去搜索页把值得继续观察的演出收进来。</div>
-        )}
-
-        <div className="segmented view-segmented">
-          {VIEW_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              className={`segment-button ${activeView === option.value ? "is-active" : ""}`}
-              onClick={() => setActiveView(option.value)}
-            >
-              {option.label}
-            </button>
+        <section className="home-week-strip" aria-label="本周七天">
+          {weekDayModels.map((day) => (
+            <HomeWeekDayButton key={day.date} day={day} onSelect={selectDate} />
           ))}
-        </div>
+        </section>
 
-        <div className="week-strip">
-          {weekDates.map((date) => {
-            const dayCount = monthPersonalItems.filter((item) => item.event.date === date).length;
-            const isSelected = date === resolvedSelectedDate;
-            const isToday = date === todayKey;
+        <section className={`home-alert-strip ${alertStrip.isPlaceholder ? "is-placeholder" : ""}`} aria-label="突发消息提醒">
+          <div className="home-alert-strip-icon">i</div>
+          <div className="home-alert-strip-copy">
+            <span className="home-alert-strip-label">{alertStrip.label}</span>
+            <p>{alertStrip.message}</p>
+          </div>
+          <Link className="home-alert-strip-link" to="/changes">
+            查看
+          </Link>
+        </section>
 
-            return (
-              <button
-                key={date}
-                type="button"
-                className={`week-strip-day ${isSelected ? "is-selected" : ""} ${isToday ? "is-today" : ""}`}
-                onClick={() => selectDate(date)}
-              >
-                <span>{formatShortWeekday(date)}</span>
-                <strong>{Number(date.slice(8, 10))}</strong>
-                <small>{dayCount ? `${dayCount} 场` : "空"}</small>
-              </button>
-            );
-          })}
-        </div>
+        <section className="home-ticket-section" aria-label="单日电子票夹">
+          <div className="home-ticket-section-head">
+            <div>
+              <h2 className="home-ticket-section-title">单日电子票夹</h2>
+              <p className="home-ticket-section-date">{formatFullDate(selectedDate)}</p>
+            </div>
+            <span className="home-ticket-section-count">
+              {ticketFolders.length ? `${ticketFolders.length} 张已买票` : "暂无已买票"}
+            </span>
+          </div>
+
+          {loading ? (
+            <p className="loading-copy">正在同步这一周的票夹数据...</p>
+          ) : ticketFolders.length ? (
+            <div className="home-ticket-list">
+              {ticketFolders.map((card) => (
+                <HomeTicketFolderCard key={card.id} card={card} />
+              ))}
+            </div>
+          ) : (
+            <div className="home-ticket-empty" data-ticket-empty="true">
+              <strong>这一天还没有已买电子票夹</strong>
+              <p>1.2 首页的周视图只显示已买票夹，不会自动跳到最近有票的日期。</p>
+              {selectedWatchCount ? <p>这一天有 {selectedWatchCount} 个想看未买场次，它们会留到 1.3 的月视图 / 年视图处理。</p> : null}
+            </div>
+          )}
+        </section>
       </section>
 
-      {!hasPersonalShows ? (
-        <section className="card section-card">
-          <div className="empty-state">你还没有把任何演出加入个人剧历。先去搜索页把演出标成“想看”或“已买”，这里就会开始按当前月显示。</div>
-          <div className="card-actions">
-            <Link className="ghost-link" to="/search">
-              去搜索页添加
-            </Link>
-          </div>
-        </section>
-      ) : null}
-
-      {hasPersonalShows && !currentMonthHasItems ? (
-        <section className="card section-card">
-          <div className="empty-state">这个月还没有已买或想看场次。首页会继续停在当前月，不会自动跳到未来月份。</div>
-        </section>
-      ) : null}
-
-      {loading ? <p className="loading-copy">正在更新当前月附近的个人剧历...</p> : null}
       {error ? <p className="inline-error">{error}</p> : null}
-
-      {activeView === "list" ? (
-        <section className="stack-list">
-          {!listGroups.length ? (
-            <div className="card empty-state">
-              {currentMonthHasItems ? "从当前选中日往后，这个月暂时没有更多个人场次。" : "这个月还没有个人场次。"}
-            </div>
-          ) : (
-            <>
-              {!selectedDayItems.length ? (
-                <div className="card empty-state">当前选中日还没有个人场次，下面继续显示这个月后续已关注的安排。</div>
-              ) : null}
-
-              {listGroups.map((group) => (
-                <section key={group.date} className="card section-card personal-list-group">
-                  <div className="section-title-row">
-                    <div>
-                      <p className="page-kicker">
-                        {group.date === resolvedSelectedDate ? "当前选中" : group.date === todayKey ? "今天" : "本月安排"}
-                      </p>
-                      <h3 className="section-title">{formatDateTimeLabel(group.date).replace(" 全天", "")}</h3>
-                    </div>
-                    <span className="status-badge status-badge-neutral">{group.items.length} 场</span>
-                  </div>
-
-                  <div className="stack-list compact-stack">
-                    {group.items.map((item) => (
-                      <article key={item.event.id} className="event-card personal-event-card">
-                        <div className="event-card-top">
-                          <div>
-                            <p className="event-title">{item.event.short_title || item.event.title}</p>
-                            <p className="event-meta">
-                              {item.event.time || "时间待定"} · {item.event.venue_name || item.event.venue || "场馆待定"}
-                              {item.event.district ? ` · ${item.event.district}` : ""}
-                            </p>
-                          </div>
-                          <ShowStateBadge status={item.status} />
-                        </div>
-
-                        <p className="personal-primary">{item.countdown_label}</p>
-                        <p className="event-meta">{item.event.price || "票价待更新"} · {item.event.status || "票务状态待确认"}</p>
-
-                        <div className="card-actions card-actions-split">
-                          <ShowStateActions
-                            compact
-                            activeStatus={getShowStatus(item.event.show_id)}
-                            onSelect={(status) => setShowStatus(item.event.show_id, status)}
-                            onClear={() => clearShowStatus(item.event.show_id)}
-                          />
-                          <Link className="ghost-link" to={`/shows/${encodeURIComponent(item.event.show_id)}`}>
-                            查看详情
-                          </Link>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </>
-          )}
-        </section>
-      ) : null}
-
-      {activeView === "overview" ? (
-        <section className="card section-card">
-          <div className="section-title-row">
-            <div>
-              <p className="page-kicker">总览</p>
-              <h3 className="section-title">当前月我的剧历</h3>
-              <p className="page-subtitle">月历继续保持在当前月，只用标记提醒你这个月有哪些已关注场次。</p>
-            </div>
-          </div>
-
-          <div className="month-grid personal-month-grid">
-            {WEEKDAY_LABELS.map((weekday) => (
-              <div key={weekday} className="month-weekday">
-                {weekday}
-              </div>
-            ))}
-
-            {monthCells.map((cell, index) => {
-              if (!cell) {
-                return <div key={`blank-${index}`} className="month-cell month-cell-blank" />;
-              }
-
-              const isSelected = cell.date === resolvedSelectedDate;
-              const isToday = cell.date === todayKey;
-
-              return (
-                <button
-                  key={cell.date}
-                  type="button"
-                  className={`month-cell personal-month-cell ${isSelected ? "is-selected" : ""} ${isToday ? "is-today" : ""}`}
-                  onClick={() => setSelectedDate(cell.date)}
-                >
-                  <div className="month-cell-head">
-                    <strong>{Number(cell.date.slice(8, 10))}</strong>
-                    <span>{cell.event_count ? `${cell.event_count} 场` : ""}</span>
-                  </div>
-                  <div className="month-cell-markers">
-                    {cell.bought_count ? <span className="month-dot dot-bought" /> : null}
-                    {cell.watch_count ? <span className="month-dot dot-watch" /> : null}
-                  </div>
-                  {cell.marker_label ? <span className={`month-marker month-marker-${cell.marker_tone}`}>{cell.marker_label}</span> : null}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      {activeView === "week" ? (
-        <section className="card section-card">
-          <div className="section-title-row">
-            <div>
-              <p className="page-kicker">周视图</p>
-              <h3 className="section-title">当前选中日所在周</h3>
-              <p className="page-subtitle">周视图围绕当前选中日期展开，不会为了展示内容自动跳到别的日期。</p>
-            </div>
-          </div>
-
-          {weekAllDayItems.length ? (
-            <div className="all-day-row">
-              {weekAllDayItems.map((item) => (
-                <button
-                  key={`all-day-${item.event.id}`}
-                  type="button"
-                  className={`all-day-chip tone-${item.status}`}
-                  onClick={() => selectDate(item.date)}
-                >
-                  {formatMonthDayLabel(item.date)} · {item.event.short_title || item.event.title}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          {!weekTimedItems.length ? (
-            <div className="empty-state">当前选中日所在周还没有可排进时间轴的个人场次。</div>
-          ) : (
-            <div className="week-timeline-shell">
-              <div className="week-timeline">
-                <div className="week-time-column">
-                  {timelineHours.map((hour) => (
-                    <div key={hour} className="week-time-label">
-                      {String(hour).padStart(2, "0")}:00
-                    </div>
-                  ))}
-                </div>
-
-                {weekDates.map((date) => {
-                  const dayItems = weekTimedItems.filter((item) => item.date === date);
-                  const columnHeight = (timelineBounds.endHour - timelineBounds.startHour) * 76;
-
-                  return (
-                    <div
-                      key={date}
-                      className={`week-day-column ${date === resolvedSelectedDate ? "is-selected" : ""}`}
-                      onClick={() => selectDate(date)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          selectDate(date);
-                        }
-                      }}
-                      role="button"
-                      tabIndex={0}
-                    >
-                      {timelineHours.slice(0, -1).map((hour) => (
-                        <div key={`${date}-${hour}`} className="week-hour-slot" />
-                      ))}
-
-                      {dayItems.map((item) => {
-                        const top = ((item.start_minutes - timelineBounds.startHour * 60) / 60) * 76;
-                        const rawHeight = (item.duration_minutes / 60) * 76;
-                        const height = Math.min(Math.max(rawHeight, 52), Math.max(columnHeight - top - 8, 52));
-
-                        return (
-                          <button
-                            key={item.event.id}
-                            type="button"
-                            className={`week-event-card tone-${item.status}`}
-                            style={{ top: `${top}px`, height: `${height}px` }}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              selectDate(item.date);
-                            }}
-                          >
-                            <strong>{item.event.time || "待定"}</strong>
-                            <span>{item.event.short_title || item.event.title}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </section>
-      ) : null}
-
-      {activeView !== "list" ? (
-        <section className="card section-card">
-          <div className="section-title-row">
-            <div>
-              <p className="page-kicker">当天安排</p>
-              <h3 className="section-title">{resolvedSelectedDate ? formatMonthDayLabel(resolvedSelectedDate) : "请选择日期"}</h3>
-              <p className="page-subtitle">这里忠实显示当前选中日的个人场次；如果没有，就直接告诉你没有。</p>
-            </div>
-          </div>
-
-          {!selectedDayItems.length ? (
-            <div className="empty-state">
-              {currentMonthHasItems ? "当前选中日还没有个人场次。" : "这个月还没有已买或想看场次，所以当前选中日也没有安排。"}
-            </div>
-          ) : (
-            <div className="stack-list compact-stack">
-              {selectedDayItems.map((item) => (
-                <article key={item.event.id} className="event-card personal-event-card">
-                  <div className="event-card-top">
-                    <div>
-                      <p className="event-title">{item.event.short_title || item.event.title}</p>
-                      <p className="event-meta">
-                        {formatDateTimeLabel(item.event.date, item.event.time)} · {item.event.venue_name || item.event.venue || "场馆待定"}
-                      </p>
-                    </div>
-                    <ShowStateBadge status={item.status} />
-                  </div>
-
-                  <p className="personal-primary">{item.countdown_label}</p>
-                  <p className="event-meta">{item.event.price || "票价待更新"} · {item.event.status || "票务状态待确认"}</p>
-
-                  <div className="card-actions card-actions-split">
-                    <ShowStateActions
-                      compact
-                      activeStatus={getShowStatus(item.event.show_id)}
-                      onSelect={(status) => setShowStatus(item.event.show_id, status)}
-                      onClear={() => clearShowStatus(item.event.show_id)}
-                    />
-                    <Link className="ghost-link" to={`/shows/${encodeURIComponent(item.event.show_id)}`}>
-                      查看详情
-                    </Link>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-      ) : null}
     </section>
   );
 }
