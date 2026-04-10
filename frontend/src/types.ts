@@ -317,6 +317,15 @@ export type UserShowState = {
 
 export type UserShowStateMap = Record<string, UserShowState>;
 
+export type UserPreferences = {
+  home_district: string;
+  preferred_districts: string[];
+  followed_people: string[];
+  preferred_categories: string[];
+};
+
+export type PersonalCalendarView = "list" | "overview" | "week";
+
 export type HomeSummaryModel = {
   today_label: string;
   week_event_count: number;
@@ -343,6 +352,31 @@ export type CalendarCellModel = {
   event_count: number;
   marker_label: string;
   marker_tone: UserShowStatus | "soon" | null;
+};
+
+export type PersonalCalendarListItem = {
+  event: EventItem;
+  status: UserShowStatus;
+  countdown_label: string;
+  is_today: boolean;
+};
+
+export type PersonalCalendarMonthCell = {
+  date: string;
+  event_count: number;
+  bought_count: number;
+  watch_count: number;
+  marker_label: string;
+  marker_tone: UserShowStatus | null;
+};
+
+export type PersonalCalendarWeekLaneItem = {
+  event: EventItem;
+  status: UserShowStatus;
+  date: string;
+  start_minutes: number;
+  duration_minutes: number;
+  all_day: boolean;
 };
 
 export type PersonalShowCardModel = {
@@ -392,15 +426,68 @@ export type WatchlistBucket = {
   items: FocusShowModel[];
 };
 
+export type AssistantInterpretation = {
+  people: string[];
+  categories: string[];
+  districts: string[];
+  venue_names: string[];
+  months: string[];
+  keywords: string[];
+  fallback_used: boolean;
+};
+
+export type AssistantCoverage = {
+  show_count: number;
+  future_event_count: number;
+};
+
+export type AssistantMonthBucket = {
+  month: string;
+  label: string;
+  event_count: number;
+  show_count: number;
+  sample_dates: string[];
+  headline: string;
+};
+
+export type AssistantRecommendation = {
+  show: ShowSummary;
+  matched_events: EventItem[];
+  match_score: number;
+  reason_tags: string[];
+  relevance_reason: string;
+};
+
+export type AssistantResponse = {
+  generated_at: string;
+  generated_at_label: string;
+  query: string;
+  summary: string;
+  interpretation: AssistantInterpretation;
+  coverage: AssistantCoverage;
+  suggested_month: string;
+  suggested_filters: {
+    month: string;
+    category: string;
+    district: string;
+    venue_name: string;
+  };
+  month_buckets: AssistantMonthBucket[];
+  recommendations: AssistantRecommendation[];
+  follow_up_suggestions: string[];
+};
+
 export type AppShellContext = {
   meta: MetaResponse | null;
   metaLoading: boolean;
   metaError: string;
   showStateById: UserShowStateMap;
+  preferences: UserPreferences;
   getShowState: (showId: string) => UserShowState | null;
   getShowStatus: (showId: string) => UserShowStatus | null;
   setShowStatus: (showId: string, status: UserShowStatus) => void;
   clearShowStatus: (showId: string) => void;
+  setPreferences: (preferences: UserPreferences) => void;
   watchlistShowIds: string[];
   toggleWatchlist: (showId: string) => void;
 };

@@ -1,4 +1,4 @@
-import type { ThemeId, UserShowStateMap } from "../types";
+import type { ThemeId, UserPreferences, UserShowStateMap } from "../types";
 import { DEFAULT_THEME_ID, themeRegistry } from "../theme/themes";
 
 const STORAGE_KEY = "beijing-performance-calendar-mobile-v3";
@@ -7,6 +7,7 @@ type PersistedState = {
   watchlist_show_ids?: string[];
   show_states?: UserShowStateMap;
   preferred_theme?: ThemeId;
+  preferences?: UserPreferences;
 };
 
 function loadState(): PersistedState {
@@ -40,6 +41,32 @@ function normalizeShowStates(showStates: unknown): UserShowStateMap {
   return normalized;
 }
 
+function normalizePreferences(preferences: unknown): UserPreferences {
+  if (!preferences || typeof preferences !== "object") {
+    return {
+      home_district: "",
+      preferred_districts: [],
+      followed_people: [],
+      preferred_categories: [],
+    };
+  }
+
+  const candidate = preferences as Partial<UserPreferences>;
+  const coerceArray = (value: unknown) =>
+    Array.isArray(value)
+      ? value
+          .map((item) => String(item || "").trim())
+          .filter((item, index, items) => item && items.indexOf(item) === index)
+      : [];
+
+  return {
+    home_district: String(candidate.home_district || "").trim(),
+    preferred_districts: coerceArray(candidate.preferred_districts),
+    followed_people: coerceArray(candidate.followed_people),
+    preferred_categories: coerceArray(candidate.preferred_categories),
+  };
+}
+
 export function loadShowStates(): UserShowStateMap {
   const parsed = loadState();
   const states = normalizeShowStates(parsed.show_states);
@@ -58,6 +85,14 @@ export function loadShowStates(): UserShowStateMap {
 
 export function saveShowStates(showStates: UserShowStateMap) {
   saveState({ show_states: showStates });
+}
+
+export function loadPreferences(): UserPreferences {
+  return normalizePreferences(loadState().preferences);
+}
+
+export function savePreferences(preferences: UserPreferences) {
+  saveState({ preferences: normalizePreferences(preferences) });
 }
 
 export function loadWatchlist(): string[] {
