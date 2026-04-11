@@ -21,7 +21,7 @@ def empty_payload() -> dict[str, Any]:
         "sources": get_source_options(),
         "connectors": get_connector_catalog(),
         "connector_runs": [],
-        "cities": sorted({item.get("city") or "" for item in get_connector_catalog() if item.get("city")}),
+        "cities": sorted({item.get("city") or "" for item in get_connector_catalog() if item.get("city") not in {"", "全国"}}),
         "categories": [],
         "venues": [],
         "districts": [],
@@ -191,6 +191,28 @@ def _apply_text_contains_filter(query: Any, columns: list[Any], value: str | Non
     return query.where(or_(*[_normalize_text_column(column).like(pattern) for column in columns]))
 
 
+def _apply_event_dimension_filters(
+    query: Any,
+    *,
+    source_key: str = "all",
+    city: str | None = None,
+    category: str | None = None,
+    venue_name: str | None = None,
+    district: str | None = None,
+) -> Any:
+    if source_key != "all":
+        query = query.where(Event.source_key == source_key)
+    if city:
+        query = query.where(Event.city == city)
+    if category:
+        query = query.where(Event.category == category)
+    if venue_name:
+        query = query.where(Event.venue_name == venue_name)
+    if district:
+        query = query.where(Event.district == district)
+    return query
+
+
 def _build_stats(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
     payload_stats = _payload_stats(payload)
     by_source_rows = db.execute(select(Event.source, func.count()).group_by(Event.source)).all()
@@ -219,7 +241,7 @@ def _build_filter_payload(db: Session, payload: dict[str, Any]) -> dict[str, lis
     cities = _merge_distinct_values(
         _get_distinct_event_values(db, Event.city),
         list(payload.get("cities") or []),
-        [item.get("city") or "" for item in get_connector_catalog()],
+        [item.get("city") or "" for item in get_connector_catalog() if item.get("city") not in {"", "全国"}],
     )
     categories = _get_distinct_event_values(db, Event.category)
     venues = _get_distinct_event_values(db, Event.venue_name)
@@ -372,16 +394,14 @@ def _apply_browse_filters(
     show_query: str | None = None,
     actor_query: str | None = None,
 ) -> Any:
-    if source_key != "all":
-        query = query.where(Event.source_key == source_key)
-    if city:
-        query = query.where(Event.city == city)
-    if category:
-        query = query.where(Event.category == category)
-    if venue_name:
-        query = query.where(Event.venue_name == venue_name)
-    if district:
-        query = query.where(Event.district == district)
+    query = _apply_event_dimension_filters(
+        query,
+        source_key=source_key,
+        city=city,
+        category=category,
+        venue_name=venue_name,
+        district=district,
+    )
     query = _apply_text_contains_filter(query, [Event.title, Event.short_title], show_query)
     query = _apply_text_contains_filter(query, [Event.cast_text], actor_query)
     return query
@@ -507,16 +527,16 @@ def build_shows_response(
                 "shows": [],
             }
         month_start, month_end = month_bounds
-        valid_show_ids = db.execute(
-            select(Event.show_id)
-            .where(Event.event_date >= month_start, Event.event_date < month_end)
-            .where(Event.city == city if city else True)
-            .where(Event.source_key == source_key if source_key != "all" else True)
-            .where(Event.category == category if category else True)
-            .where(Event.venue_name == venue_name if venue_name else True)
-            .where(Event.district == district if district else True)
-            .distinct()
-        ).scalars().all()
+        valid_show_query = select(Event.show_id).where(Event.event_date >= month_start, Event.event_date < month_end).distinct()
+        valid_show_query = _apply_event_dimension_filters(
+            valid_show_query,
+            source_key=source_key,
+            city=city,
+            category=category,
+            venue_name=venue_name,
+            district=district,
+        )
+        valid_show_ids = db.execute(valid_show_query).scalars().all()
         if not valid_show_ids:
             return {
                 "generated_at": generated_at,

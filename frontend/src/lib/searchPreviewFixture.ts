@@ -133,7 +133,7 @@ function buildEvent(show: ShowSummary, input: PreviewEventInput): EventItem {
   };
 }
 
-function buildCalendarResponse(month: string, events: EventItem[]): CalendarResponse {
+function buildCalendarResponse(month: string, events: EventItem[], filters: BrowseFilters = {}): CalendarResponse {
   const monthEvents = events.filter((event) => event.date.startsWith(`${month}-`));
   const eventsByDate = monthEvents.reduce<Record<string, EventItem[]>>((accumulator, event) => {
     const bucket = accumulator[event.date];
@@ -152,10 +152,10 @@ function buildCalendarResponse(month: string, events: EventItem[]): CalendarResp
     months: [...PREVIEW_MONTHS],
     selected_month: month,
     selected_source_key: "all",
-    selected_city: "",
-    selected_category: "",
-    selected_venue_name: "",
-    selected_district: "",
+    selected_city: filters.city ?? "",
+    selected_category: filters.category ?? "",
+    selected_venue_name: filters.venueName ?? "",
+    selected_district: filters.district ?? "",
     day_summaries: Object.entries(eventsByDate).map(([date, dayEvents]) => ({
       date,
       event_count: dayEvents.length,
@@ -317,7 +317,7 @@ function buildSearchPreviewFixture(): SearchPreviewFixture {
       return true;
     });
 
-    return buildCalendarResponse(month, scopedEvents);
+    return buildCalendarResponse(month, scopedEvents, filters);
   };
 
   return {

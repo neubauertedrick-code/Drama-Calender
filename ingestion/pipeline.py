@@ -602,7 +602,7 @@ def _build_filter_values(events: list[dict[str, Any]]) -> dict[str, list[str]]:
     catalog_cities = [
         connector.get("city") or ""
         for connector in get_connector_catalog()
-        if connector.get("status") != "disabled"
+        if connector.get("status") != "disabled" and connector.get("city") not in {"", "全国"}
     ]
     cities = dedupe_preserve_order([event.get("city") or "" for event in events] + catalog_cities)
     connector_kinds = dedupe_preserve_order([event.get("connector_kind") or "" for event in events])
