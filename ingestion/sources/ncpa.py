@@ -4,7 +4,18 @@ import re
 from datetime import date
 from urllib.parse import quote
 
-from ..common import FetchedEvent, clean_spaces, fetch_json, fetch_text, normalize_url, strip_tags
+from ..common import (
+    BEIJING_CITY,
+    CONNECTOR_KIND_VENUE,
+    FetchedEvent,
+    clean_spaces,
+    fetch_json,
+    fetch_text,
+    infer_beijing_district,
+    normalize_category,
+    normalize_url,
+    strip_tags,
+)
 
 
 NCPA_SEARCH_URL = "https://www.chncpa.org/was5/web/search?channelid=242606&page={page}&searchword={searchword}"
@@ -87,15 +98,24 @@ def fetch_events(today_value: date) -> list[FetchedEvent]:
                 seen_event_ids.add(event_id)
                 session_date, session_time = parse_ncpa_datetime_label(session_label)
                 price_names = [price["name"] for price in session.get("sessionPrices", []) if price.get("name")]
+                venue_name = clean_spaces(detail_data.get("venueName") or product["venue"])
+                title = clean_spaces(detail_data.get("productName") or product["title"])
+                description = clean_spaces(detail_data.get("productPageDescription") or "")
                 events.append(
                     {
                         "id": event_id,
                         "show_id": f"ncpa-{product_id}",
-                        "title": clean_spaces(detail_data.get("productName") or product["title"]),
+                        "title": title,
                         "genre": config["genre"],
+                        "category": normalize_category(config["genre"], title=title, description=description),
                         "source": config["name"],
                         "source_key": "ncpa",
-                        "venue": clean_spaces(detail_data.get("venueName") or product["venue"]),
+                        "connector_key": "ncpa_official",
+                        "connector_kind": CONNECTOR_KIND_VENUE,
+                        "venue": venue_name,
+                        "venue_name": venue_name,
+                        "district": infer_beijing_district(venue_name),
+                        "city": BEIJING_CITY,
                         "date": session_date,
                         "time": session_time,
                         "time_label": session_label,
@@ -104,7 +124,7 @@ def fetch_events(today_value: date) -> list[FetchedEvent]:
                         "booking_url": f"https://wticket.chncpa.org/product.html?id={product_id}",
                         "detail_url": f"https://wticket.chncpa.org/product.html?id={product_id}",
                         "poster_url": normalize_url(detail_data.get("productImageMax") or product["image"]),
-                        "description": clean_spaces(detail_data.get("productPageDescription") or ""),
+                        "description": description,
                         "raw_time_desc": clean_spaces(detail_data.get("sessionStartTimes") or ""),
                         "source_reference": f"https://www.chncpa.org/searchall/?typey={config['key']}&typec=",
                     }

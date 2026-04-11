@@ -3,6 +3,7 @@ export type SourceOption = {
   label: string;
   kind?: string;
   city?: string;
+  province?: string;
 };
 
 export type ConnectorOption = {
@@ -11,6 +12,12 @@ export type ConnectorOption = {
   kind: string;
   city: string;
   source_key: string;
+  province?: string;
+  rollout_stage?: string;
+  status?: string;
+  priority?: number;
+  has_event_fetch?: boolean;
+  has_signal_fetch?: boolean;
 };
 
 export type Stats = {
@@ -39,6 +46,7 @@ export type MetaResponse = {
   generated_at_label: string;
   sources: SourceOption[];
   connectors: ConnectorOption[];
+  cities: string[];
   categories: string[];
   venues: string[];
   districts: string[];
@@ -213,6 +221,7 @@ export type CalendarResponse = {
   months: string[];
   selected_month: string;
   selected_source_key: string;
+  selected_city: string;
   selected_category: string;
   selected_venue_name: string;
   selected_district: string;

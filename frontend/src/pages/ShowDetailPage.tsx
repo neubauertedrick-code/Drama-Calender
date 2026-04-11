@@ -168,6 +168,7 @@ export function ShowDetailPage() {
               {show.category || show.genre ? <span className="meta-pill">{show.category || show.genre}</span> : null}
               {show.district ? <span className="meta-pill meta-pill-muted">{show.district}</span> : null}
               {show.platform_count ? <span className="meta-pill meta-pill-muted">{show.platform_count} 个平台</span> : null}
+              {changes.length ? <span className="meta-pill meta-pill-muted">{changes.length} 条变化</span> : null}
             </div>
 
             <h2 className="detail-title">{show.short_title || show.title}</h2>

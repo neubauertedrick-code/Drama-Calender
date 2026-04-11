@@ -53,7 +53,7 @@ export function FocusShowCard({ item, watched, onToggleWatchlist }: Props) {
           {watched ? "移出想看" : "加入想看"}
         </button>
         <Link className="primary-link" to={`/shows/${encodeURIComponent(show.id)}`}>
-          进入决策页
+          查看详情
         </Link>
         <a className="secondary-link" href={show.booking_url || show.detail_url} target="_blank" rel="noreferrer">
           官方入口

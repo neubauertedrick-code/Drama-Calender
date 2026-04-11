@@ -10,20 +10,23 @@ from .common import (
     APP_DESCRIPTION,
     APP_TITLE,
     CHANGE_HISTORY_LIMIT,
+    CONNECTOR_KIND_VENUE,
     NOTES,
     SIGNAL_MATCH_STATUS_MATCHED,
     SIGNAL_MATCH_STATUS_UNMATCHED,
-    SOURCE_OPTIONS,
     SOURCE_TYPE_OFFICIAL_CLOSED,
-    SOURCE_TYPE_OFFICIAL_OPEN,
     SOURCE_TYPE_TICKETING_PLATFORM,
     TZ,
+    build_default_ticket_offer,
     clean_spaces,
     dedupe_preserve_order,
     event_schedule_signature,
     event_slot_key,
     extract_cast_text,
     extract_short_title,
+    infer_district_for_city,
+    make_stable_id,
+    normalize_category,
     normalize_compare_text,
     normalize_match_text,
     previous_event_ids,
@@ -33,24 +36,145 @@ from .common import (
     summarize_prices,
     summarize_slot_labels,
     summarize_status,
+    summarize_ticket_offer_status,
     to_event_iso,
 )
-from .sources import (
-    fetch_bjry_events,
-    fetch_bjry_signals,
-    fetch_ncpa_events,
-    fetch_ncpa_signals,
-    fetch_tqpac_signals,
-)
+from .connectors import get_connector_catalog, get_event_connectors, get_signal_connectors, get_source_options
+
+
+def _event_anchor_key(event: dict[str, Any]) -> tuple[int, int, int, int, int]:
+    connector_kind = event.get("connector_kind") or ""
+    source_key = event.get("source_key") or ""
+    return (
+        0 if connector_kind == CONNECTOR_KIND_VENUE else 1,
+        0 if source_key in {"ncpa", "bjry"} else 1,
+        0 if event.get("detail_url") else 1,
+        -len(event.get("description") or ""),
+        -len(event.get("title") or ""),
+    )
+
+
+def _normalize_ticket_offer(offer: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
+    normalized = dict(offer or {})
+    default_offer = build_default_ticket_offer(event)
+    normalized.setdefault("event_id", event["canonical_event_id"])
+    normalized.setdefault("show_id", event["canonical_show_id"])
+    normalized.setdefault("source_key", event.get("source_key") or "")
+    normalized.setdefault("connector_key", event.get("connector_key") or "")
+    normalized.setdefault("connector_kind", event.get("connector_kind") or CONNECTOR_KIND_VENUE)
+    normalized["platform_key"] = clean_spaces(normalized.get("platform_key") or default_offer["platform_key"])
+    normalized["platform_name"] = clean_spaces(normalized.get("platform_name") or default_offer["platform_name"])
+    normalized["price_summary"] = clean_spaces(normalized.get("price_summary") or default_offer["price_summary"])
+    normalized["status"] = clean_spaces(normalized.get("status") or default_offer["status"])
+    normalized["booking_url"] = clean_spaces(normalized.get("booking_url") or default_offer["booking_url"])
+    normalized["seat_map_url"] = clean_spaces(normalized.get("seat_map_url") or default_offer["seat_map_url"])
+    normalized["ticket_tiers"] = list(normalized.get("ticket_tiers") or default_offer.get("ticket_tiers") or [])
+    normalized.setdefault("price_min", default_offer.get("price_min"))
+    normalized.setdefault("price_max", default_offer.get("price_max"))
+    normalized["captured_at"] = normalized.get("captured_at") or None
+    normalized["raw_payload"] = dict(normalized.get("raw_payload") or {})
+    normalized["id"] = normalized.get("id") or make_stable_id(
+        "ticket",
+        event["canonical_event_id"],
+        normalized["platform_key"],
+        normalized["booking_url"] or normalized["price_summary"],
+    )
+    return normalized
+
+
+def _build_canonical_ids(event: dict[str, Any]) -> None:
+    title_key = normalize_match_text(event.get("short_title") or event.get("title") or "")
+    venue_key = normalize_match_text(event.get("venue_name") or event.get("venue") or event.get("source") or "")
+    city = clean_spaces(event.get("city") or event.get("connector_city") or "")
+    event["canonical_show_id"] = make_stable_id("show", title_key or event.get("title") or "", venue_key or event.get("source") or "", city)
+    event["canonical_event_id"] = make_stable_id(
+        "event",
+        event["canonical_show_id"],
+        event.get("date") or "",
+        event.get("time") or "all-day",
+        venue_key or event.get("source") or "",
+    )
 
 
 def enrich_events(events: list[dict[str, Any]]) -> None:
     for event in events:
+        event["legacy_id"] = event.get("id") or ""
+        event["legacy_show_id"] = event.get("show_id") or ""
         event["title"] = clean_spaces(event["title"])
         event["short_title"] = extract_short_title(event["title"])
         event["description"] = clean_spaces(event.get("description") or "")
         event["cast_text"] = extract_cast_text(event["title"], event["description"])
+        event["venue_name"] = clean_spaces(event.get("venue_name") or event.get("venue") or "")
+        event["venue"] = event["venue_name"]
+        event["city"] = clean_spaces(event.get("city") or event.get("connector_city") or "")
+        event["district"] = clean_spaces(event.get("district") or infer_district_for_city(event["venue_name"], event["city"]))
+        event["connector_key"] = clean_spaces(event.get("connector_key") or event.get("source_key") or "")
+        event["connector_kind"] = clean_spaces(event.get("connector_kind") or CONNECTOR_KIND_VENUE)
+        event["category"] = normalize_category(
+            event.get("category") or event.get("genre"),
+            title=event["title"],
+            description=event["description"],
+        )
+        event["genre"] = event["category"]
         event["starts_at"] = to_event_iso(event["date"], event.get("time"))
+        _build_canonical_ids(event)
+        raw_offers = list(event.get("ticket_offers") or [build_default_ticket_offer(event)])
+        event["ticket_offers"] = [_normalize_ticket_offer(offer, event) for offer in raw_offers]
+
+
+def _dedupe_ticket_offers(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    deduped: dict[str, dict[str, Any]] = {}
+    for offer in offers:
+        key = offer.get("id") or make_stable_id(
+            "ticket",
+            offer.get("event_id") or "",
+            offer.get("platform_key") or "",
+            offer.get("booking_url") or "",
+        )
+        deduped.setdefault(key, offer)
+    items = list(deduped.values())
+    items.sort(key=lambda item: (item.get("platform_name") or "", item.get("price_min") or 99999, item.get("price_summary") or ""))
+    return items
+
+
+def merge_events(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for event in raw_events:
+        grouped[event["canonical_event_id"]].append(event)
+
+    merged: list[dict[str, Any]] = []
+    for merged_id, candidate_events in grouped.items():
+        ordered_candidates = sorted(candidate_events, key=_event_anchor_key)
+        anchor = ordered_candidates[0]
+        offers = _dedupe_ticket_offers([offer for event in ordered_candidates for offer in event.get("ticket_offers") or []])
+        source_keys = dedupe_preserve_order([event.get("source_key") or "" for event in ordered_candidates])
+        connector_keys = dedupe_preserve_order([event.get("connector_key") or "" for event in ordered_candidates])
+        source_labels = dedupe_preserve_order([event.get("source") or "" for event in ordered_candidates])
+        merged_event = dict(anchor)
+        merged_event["id"] = merged_id
+        merged_event["show_id"] = anchor["canonical_show_id"]
+        merged_event["source_keys"] = source_keys
+        merged_event["connector_keys"] = connector_keys
+        merged_event["source_labels"] = source_labels
+        merged_event["ticket_offers"] = offers
+        merged_event["platform_count"] = len(offers)
+        merged_event["price"] = summarize_prices([offer.get("price_summary") or "" for offer in offers] or [anchor.get("price") or ""])
+        merged_event["status"] = summarize_ticket_offer_status(offers, fallback=anchor.get("status") or "")
+        merged_event["booking_url"] = clean_spaces(
+            anchor.get("booking_url")
+            or next((offer.get("booking_url") for offer in offers if offer.get("booking_url")), "")
+            or anchor.get("detail_url")
+            or ""
+        )
+        merged_event["raw_payload"] = {
+            "merged_source_ids": [event.get("legacy_id") or event.get("id") or "" for event in ordered_candidates],
+            "source_keys": source_keys,
+            "connector_keys": connector_keys,
+        }
+        merged.append(merged_event)
+
+    merged.sort(key=sort_key)
+    return merged
 
 
 def enrich_signals(signals: list[dict[str, Any]], generated_at: datetime) -> list[dict[str, Any]]:
@@ -72,11 +196,15 @@ def enrich_signals(signals: list[dict[str, Any]], generated_at: datetime) -> lis
     return items
 
 
-def mark_new_items(events: list[dict[str, Any]], known_ids: set[str]) -> None:
-    seen_shows = {"-".join(event_id.split("-")[:2]) for event_id in known_ids}
+def mark_new_items(events: list[dict[str, Any]], known_ids: set[str], previous_payload: dict[str, Any] | None) -> None:
+    previous_show_ids = {
+        event.get("show_id") or ""
+        for event in (previous_payload or {}).get("events", [])
+        if event.get("show_id")
+    }
     for event in events:
         event["is_new"] = event["id"] not in known_ids
-        event["is_new_show"] = event["show_id"] not in seen_shows
+        event["is_new_show"] = event["show_id"] not in previous_show_ids
 
 
 def make_change_entry(
@@ -123,12 +251,7 @@ def _build_show_metadata(events: list[dict[str, Any]]) -> dict[str, dict[str, An
     metadata: dict[str, dict[str, Any]] = {}
     for show_id, show_events in _group_events_by_show(events).items():
         anchor = show_events[0]
-        titles = dedupe_preserve_order(
-            [
-                anchor.get("title") or "",
-                anchor.get("short_title") or "",
-            ]
-        )
+        titles = dedupe_preserve_order([anchor.get("title") or "", anchor.get("short_title") or ""])
         metadata[show_id] = {
             "show_id": show_id,
             "title": anchor["title"],
@@ -194,7 +317,7 @@ def build_schedule_changes(
         anchor = current_show_events[0]
 
         if not previous_show_events:
-            summary = f"新增剧目，已发现 {len(current_show_events)} 场：{summarize_slot_labels(current_show_events)}"
+            summary = f"新增演出，已发现 {len(current_show_events)} 场：{summarize_slot_labels(current_show_events)}"
             current_changes.append(
                 make_change_entry(
                     show_id=show_id,
@@ -371,6 +494,31 @@ def merge_change_history(
     return items[:CHANGE_HISTORY_LIMIT]
 
 
+def _build_ticketing_offers(events: list[dict[str, Any]], generated_at: datetime) -> list[dict[str, Any]]:
+    offers: list[dict[str, Any]] = []
+    for event in events:
+        for offer in event.get("ticket_offers") or []:
+            item = dict(offer)
+            item["captured_at"] = item.get("captured_at") or generated_at.isoformat()
+            item["event_id"] = event["id"]
+            item["show_id"] = event["show_id"]
+            item["source_key"] = event["source_key"]
+            item["connector_key"] = item.get("connector_key") or event.get("connector_key") or ""
+            item["connector_kind"] = item.get("connector_kind") or event.get("connector_kind") or ""
+            item["date"] = event["date"]
+            item["time"] = event.get("time")
+            item["time_label"] = event.get("time_label") or ""
+            item["venue_name"] = event.get("venue_name") or ""
+            item["district"] = event.get("district") or ""
+            item["category"] = event.get("category") or ""
+            item["city"] = event.get("city") or ""
+            item["title"] = event.get("title") or ""
+            item["short_title"] = event.get("short_title") or ""
+            offers.append(item)
+    offers.sort(key=lambda item: (item.get("date") or "", item.get("time") or "99:99", item.get("platform_name") or ""))
+    return offers
+
+
 def build_shows(events: list[dict[str, Any]], changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     events_by_show: dict[str, list[dict[str, Any]]] = defaultdict(list)
     changes_by_show: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -385,8 +533,25 @@ def build_shows(events: list[dict[str, Any]], changes: list[dict[str, Any]]) -> 
         show_events.sort(key=sort_key)
         first_event = show_events[0]
         cast_candidates = dedupe_preserve_order([event.get("cast_text") or "" for event in show_events])
-        venues = dedupe_preserve_order([event.get("venue") or "" for event in show_events])
+        venues = dedupe_preserve_order([event.get("venue_name") or event.get("venue") or "" for event in show_events])
         show_changes = sorted(changes_by_show.get(show_id, []), key=lambda item: item["detected_at"], reverse=True)
+        platforms = dedupe_preserve_order(
+            [
+                offer.get("platform_name") or ""
+                for event in show_events
+                for offer in event.get("ticket_offers") or []
+            ]
+        )
+        price_values = [
+            offer.get("price_summary") or ""
+            for event in show_events
+            for offer in event.get("ticket_offers") or []
+        ] or [event.get("price") or "" for event in show_events]
+        status_values = [
+            {"status": offer.get("status") or ""}
+            for event in show_events
+            for offer in event.get("ticket_offers") or []
+        ]
 
         shows.append(
             {
@@ -394,8 +559,14 @@ def build_shows(events: list[dict[str, Any]], changes: list[dict[str, Any]]) -> 
                 "title": first_event["title"],
                 "short_title": first_event["short_title"],
                 "genre": first_event["genre"],
+                "category": first_event["category"],
                 "source": first_event["source"],
                 "source_key": first_event["source_key"],
+                "connector_key": first_event.get("connector_key") or "",
+                "connector_kind": first_event.get("connector_kind") or "",
+                "city": first_event.get("city") or "",
+                "district": first_event.get("district") or "",
+                "venue_name": first_event.get("venue_name") or first_event.get("venue") or "",
                 "poster_url": first_event["poster_url"],
                 "detail_url": first_event["detail_url"],
                 "booking_url": first_event["booking_url"],
@@ -405,10 +576,12 @@ def build_shows(events: list[dict[str, Any]], changes: list[dict[str, Any]]) -> 
                 "next_event_date": first_event["date"],
                 "next_event_time": first_event.get("time"),
                 "next_event_label": pretty_event_slot(first_event),
-                "price_summary": summarize_prices([event.get("price") or "" for event in show_events]),
-                "status_summary": summarize_status(show_events),
+                "price_summary": summarize_prices(price_values),
+                "status_summary": summarize_ticket_offer_status(status_values, fallback=summarize_status(show_events)),
                 "venue_summary": " / ".join(venues[:2]) + (f" 等{len(venues)}个场馆" if len(venues) > 2 else ""),
                 "event_count": len(show_events),
+                "platform_count": len(platforms),
+                "available_platforms": platforms,
                 "has_new_event": any(event.get("is_new") for event in show_events),
                 "is_new_show": any(event.get("is_new_show") for event in show_events),
                 "latest_change_at": show_changes[0]["detected_at"] if show_changes else "",
@@ -422,6 +595,26 @@ def build_shows(events: list[dict[str, Any]], changes: list[dict[str, Any]]) -> 
     return shows
 
 
+def _build_filter_values(events: list[dict[str, Any]]) -> dict[str, list[str]]:
+    categories = dedupe_preserve_order([event.get("category") or "" for event in events])
+    venues = dedupe_preserve_order([event.get("venue_name") or event.get("venue") or "" for event in events])
+    districts = dedupe_preserve_order([event.get("district") or "" for event in events])
+    catalog_cities = [
+        connector.get("city") or ""
+        for connector in get_connector_catalog()
+        if connector.get("status") != "disabled"
+    ]
+    cities = dedupe_preserve_order([event.get("city") or "" for event in events] + catalog_cities)
+    connector_kinds = dedupe_preserve_order([event.get("connector_kind") or "" for event in events])
+    return {
+        "cities": cities,
+        "categories": categories,
+        "venues": venues,
+        "districts": districts,
+        "connector_kinds": connector_kinds,
+    }
+
+
 def build_payload(
     *,
     events: list[dict[str, Any]],
@@ -429,22 +622,32 @@ def build_payload(
     changes: list[dict[str, Any]],
     signals: list[dict[str, Any]],
     current_changes: list[dict[str, Any]],
+    ticketing_offers: list[dict[str, Any]],
+    connector_runs: list[dict[str, Any]],
     generated_at: datetime,
     notes: list[str],
 ) -> dict[str, Any]:
     months = sorted({event["date"][:7] for event in events})
     by_source: dict[str, int] = defaultdict(int)
-    by_genre: dict[str, int] = defaultdict(int)
+    by_category: dict[str, int] = defaultdict(int)
     for event in events:
         by_source[event["source"]] += 1
-        by_genre[event["genre"]] += 1
+        by_category[event["category"]] += 1
+    filter_values = _build_filter_values(events)
 
     return {
         "app_title": APP_TITLE,
         "app_description": APP_DESCRIPTION,
         "generated_at": generated_at.isoformat(),
         "generated_at_label": generated_at.strftime("%Y-%m-%d %H:%M"),
-        "sources": SOURCE_OPTIONS,
+        "sources": get_source_options(),
+        "connectors": get_connector_catalog(),
+        "connector_runs": connector_runs,
+        "cities": filter_values["cities"],
+        "categories": filter_values["categories"],
+        "venues": filter_values["venues"],
+        "districts": filter_values["districts"],
+        "connector_kinds": filter_values["connector_kinds"],
         "stats": {
             "event_count": len(events),
             "show_count": len(shows),
@@ -453,7 +656,8 @@ def build_payload(
             "recent_change_count": len(current_changes),
             "changed_show_count": len({change["show_id"] for change in current_changes}),
             "by_source": dict(by_source),
-            "by_genre": dict(by_genre),
+            "by_genre": dict(by_category),
+            "by_category": dict(by_category),
         },
         "months": months,
         "notes": notes,
@@ -461,6 +665,7 @@ def build_payload(
         "events": events,
         "changes": changes,
         "signals": signals,
+        "ticketing_offers": ticketing_offers,
     }
 
 
@@ -469,6 +674,20 @@ def _collect_items(label: str, fetcher: Any) -> tuple[list[Any], str | None]:
         return list(fetcher()), None
     except Exception as exc:
         return [], f"{label} 同步失败：{exc.__class__.__name__}"
+
+
+def _build_connector_run_catalog() -> dict[str, dict[str, Any]]:
+    return {
+        connector["key"]: {
+            **connector,
+            "event_count": 0,
+            "signal_count": 0,
+            "event_sync_status": "skipped",
+            "signal_sync_status": "skipped",
+            "last_error": "",
+        }
+        for connector in get_connector_catalog()
+    }
 
 
 def run_pipeline(
@@ -483,32 +702,46 @@ def run_pipeline(
         today_value = datetime.strptime(today, "%Y-%m-%d").date()
 
     notes = list(NOTES)
+    connector_runs = _build_connector_run_catalog()
 
-    ncpa_events, note = _collect_items("国家大剧院开放源", lambda: fetch_ncpa_events(today_value))
-    if note:
-        notes.append(note)
-    bjry_events, note = _collect_items("北京人艺开放源", lambda: fetch_bjry_events(today_value))
-    if note:
-        notes.append(note)
+    fetched_events: list[dict[str, Any]] = []
+    for connector in get_event_connectors():
+        connector_events, note = _collect_items(f"{connector.label}演出来源", lambda connector=connector: connector.fetch_events(today_value))
+        run_entry = connector_runs[connector.key]
+        run_entry["event_sync_status"] = "failed" if note else "success"
+        run_entry["event_count"] = len(connector_events)
+        if note:
+            run_entry["last_error"] = note
+        if note:
+            notes.append(note)
+        fetched_events.extend(
+            {
+                **dict(event),
+                "connector_city": connector.city,
+            }
+            for event in connector_events
+        )
 
-    fetched_events = ncpa_events + bjry_events
-    events = [dict(event) for event in fetched_events]
-    events.sort(key=sort_key)
-    enrich_events(events)
-    mark_new_items(events, previous_event_ids(previous_payload))
+    raw_events = [dict(event) for event in fetched_events]
+    raw_events.sort(key=sort_key)
+    enrich_events(raw_events)
+    raw_events = [event for event in raw_events if event.get("date") and event["date"] >= today_value.isoformat()]
+    events = merge_events(raw_events)
+    mark_new_items(events, previous_event_ids(previous_payload), previous_payload)
 
     generated_at = datetime.now(TZ).replace(second=0, microsecond=0)
-    ncpa_signals, note = _collect_items("国家大剧院官方动态", fetch_ncpa_signals)
-    if note:
-        notes.append(note)
-    bjry_signals, note = _collect_items("北京人艺官方动态", fetch_bjry_signals)
-    if note:
-        notes.append(note)
-    tqpac_signals, note = _collect_items("天桥艺术中心官网动态", fetch_tqpac_signals)
-    if note:
-        notes.append(note)
+    fetched_signals: list[dict[str, Any]] = []
+    for connector in get_signal_connectors():
+        connector_signals, note = _collect_items(f"{connector.label}动态来源", connector.fetch_signals)
+        run_entry = connector_runs[connector.key]
+        run_entry["signal_sync_status"] = "failed" if note else "success"
+        run_entry["signal_count"] = len(connector_signals)
+        if note and not run_entry["last_error"]:
+            run_entry["last_error"] = note
+        if note:
+            notes.append(note)
+        fetched_signals.extend(dict(signal) for signal in connector_signals)
 
-    fetched_signals = ncpa_signals + bjry_signals + tqpac_signals
     signals = enrich_signals([dict(signal) for signal in fetched_signals], generated_at)
     signals = match_signals_to_shows(signals, events)
 
@@ -522,12 +755,15 @@ def run_pipeline(
     )
     changes = merge_change_history(previous_payload, current_changes)
     shows = build_shows(events, changes)
+    ticketing_offers = _build_ticketing_offers(events, generated_at)
     payload = build_payload(
         events=events,
         shows=shows,
         changes=changes,
         signals=signals,
         current_changes=current_changes,
+        ticketing_offers=ticketing_offers,
+        connector_runs=list(connector_runs.values()),
         generated_at=generated_at,
         notes=notes,
     )

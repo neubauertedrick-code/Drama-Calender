@@ -13,9 +13,25 @@ router = APIRouter(tags=["shows"])
 def get_shows(
     source_key: str = Query(default="all"),
     month: str | None = Query(default=None),
+    city: str | None = Query(default=None),
+    category: str | None = Query(default=None),
+    venue_name: str | None = Query(default=None),
+    district: str | None = Query(default=None),
+    show_query: str | None = Query(default=None),
+    actor_query: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> dict:
-    return build_shows_response(db, source_key=source_key, month=month)
+    return build_shows_response(
+        db,
+        source_key=source_key,
+        month=month,
+        city=city,
+        category=category,
+        venue_name=venue_name,
+        district=district,
+        show_query=show_query,
+        actor_query=actor_query,
+    )
 
 
 @router.get("/shows/{show_id}")

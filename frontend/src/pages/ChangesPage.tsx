@@ -48,6 +48,16 @@ export function ChangesPage() {
   }, [sourceKey]);
 
   const changeGroups = useMemo(() => buildChangeTimelineGroups(response?.changes ?? [], 120), [response?.changes]);
+  const overviewCards = useMemo(
+    () =>
+      changeGroups.map((group) => ({
+        id: group.id,
+        title: group.title,
+        count: group.changes.length,
+        note: group.id === "decision-now" ? "优先先扫这一组" : group.id === "watch-next" ? "继续跟进" : "留作背景",
+      })),
+    [changeGroups],
+  );
 
   return (
     <section className="page">
@@ -75,6 +85,18 @@ export function ChangesPage() {
             </button>
           ))}
         </div>
+
+        {overviewCards.length ? (
+          <div className="summary-strip">
+            {overviewCards.map((card) => (
+              <article key={card.id} className="summary-mini-card">
+                <span>{card.title}</span>
+                <strong>{card.count}</strong>
+                <small>{card.note}</small>
+              </article>
+            ))}
+          </div>
+        ) : null}
       </section>
 
       {loading ? <p className="loading-copy">正在整理值得留意的变化…</p> : null}

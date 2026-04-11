@@ -1,0 +1,30 @@
+{
+  "name": "drama-calender",
+  "private": true,
+  "version": "1.5.0",
+  "description": "北京观演日历、票务与变化管理的个人全栈工具。",
+  "scripts": {
+    "frontend:check": "npm --prefix frontend run check",
+    "frontend:smoke:list": "npm --prefix frontend run test:smoke:list",
+    "backend:test": "python -m unittest backend.tests.test_search_filters -v",
+    "backend:sync": "python -m ingestion.run_sync",
+    "dev:reset-db": "python scripts/reset_dev_db.py"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/neubauertedrick-code/Drama-Calender.git"
+  },
+  "keywords": [
+    "beijing",
+    "theatre",
+    "calendar",
+    "pwa",
+    "fastapi",
+    "vite"
+  ],
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/neubauertedrick-code/Drama-Calender/issues"
+  },
+  "homepage": "https://github.com/neubauertedrick-code/Drama-Calender#readme"
+}

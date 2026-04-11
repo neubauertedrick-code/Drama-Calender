@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: beijing-theatre-api
+    name: beijing-performance-calendar-api
     runtime: python
     plan: starter
     buildCommand: python -m pip install -r backend/requirements.txt
@@ -20,6 +20,6 @@ services:
       - key: SYNC_TRIGGER_TOKEN
         sync: false
       - key: API_TITLE
-        value: Beijing Theatre Planner API
+        value: 北京演出日历 / Beijing Performance Calendar API
       - key: SYNC_INTERVAL_HOURS
         value: "4"

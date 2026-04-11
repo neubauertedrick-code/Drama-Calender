@@ -3,7 +3,18 @@ from __future__ import annotations
 import json
 from datetime import date
 
-from ..common import FetchedEvent, clean_spaces, fetch_json, normalize_url, parse_date, parse_time_from_text
+from ..common import (
+    BEIJING_CITY,
+    CONNECTOR_KIND_VENUE,
+    FetchedEvent,
+    clean_spaces,
+    fetch_json,
+    infer_beijing_district,
+    normalize_category,
+    normalize_url,
+    parse_date,
+    parse_time_from_text,
+)
 
 
 BJRY_API = "https://www.bjry.com/api/open/portal/repertoire/getRep"
@@ -47,12 +58,8 @@ def fetch_events(today_value: date) -> list[FetchedEvent]:
             start_time = parse_time_from_text(show.get("timeDesc"))
             title = clean_spaces(show.get("repertoireName") or "")
             description = clean_spaces(show.get("timeDesc") or "")
-            status = clean_spaces(
-                show.get("statusName")
-                or show.get("saleStatus")
-                or show.get("ticketStatus")
-                or "售票中"
-            )
+            venue_name = clean_spaces(show.get("theatresName") or "")
+            status = clean_spaces(show.get("statusName") or show.get("saleStatus") or show.get("ticketStatus") or "售票中")
             for performance_date in performance_dates:
                 event_id = f"bjry-{show_id}-{performance_date}-{start_time or 'allday'}"
                 if event_id in seen_ids:
@@ -64,9 +71,15 @@ def fetch_events(today_value: date) -> list[FetchedEvent]:
                         "show_id": f"bjry-{show_id}",
                         "title": title,
                         "genre": "话剧",
+                        "category": normalize_category("话剧", title=title, description=description),
                         "source": "北京人民艺术剧院",
                         "source_key": "bjry",
-                        "venue": clean_spaces(show.get("theatresName") or ""),
+                        "connector_key": "bjry_official",
+                        "connector_kind": CONNECTOR_KIND_VENUE,
+                        "venue": venue_name,
+                        "venue_name": venue_name,
+                        "district": infer_beijing_district(venue_name),
+                        "city": BEIJING_CITY,
                         "date": performance_date,
                         "time": start_time,
                         "time_label": start_time or "时间待定",

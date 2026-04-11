@@ -1,47 +1,59 @@
-# Beijing Theatre Planner
+# Drama-Calender
 
-一个面向北京音乐剧、话剧爱好者的个人观剧情报系统。
+> 当前仓库版本口径：`v1.5.0`
+>
+> 定位：北京观演场次、票务与变化管理的个人 PWA
 
-当前主线已经切到真正可部署的全栈结构：前端不再依赖 `output/` 静态产物，线上数据来自真实 API 和真实数据库，同步任务由独立生产工作流负责。
+Drama-Calender 是一个面向北京观演用户的低焦虑个人工具，不做票务商城，也不做内容平台。当前主线已经进入 `v1.5`：用一个可部署的全栈仓库，把首页剧历、找场次、票夹、变化流、个人偏好和详情页收进同一个运行闭环。
 
-## 正式生产主线
+## 当前在跑的能力
 
-当前推荐并已落地到仓库配置里的上线拓扑是：
+- `/calendar`
+  首页剧历。支持周/月切换、农历/公历跳转、当天已买/想看安排、变化提醒。
+- `/search`
+  找场次页。支持按月份、地区、类型、剧院、剧目、演员收口检索。
+- `/tickets`
+  票夹管理中心。把已购、想看、已看统一收进一个页面。
+- `/follow`
+  个人中心。管理关注演员、偏好区域、偏好类型和主题风格。
+- `/changes`
+  最近变化中心。优先展示真正影响判断的更新。
+- `/shows/:showId`
+  单剧详情页。查看场次、跨平台票务、变化、价格快照和来源动态。
+- `/preview/home` 与 `/preview/search`
+  静态视觉验收入口，用于前端联调和截图验收。
+- `/api/assistant/query`
+  实验性自然语言推荐接口，当前以后端能力预留为主，还没有进入主导航。
 
-```text
-Vercel (frontend PWA)
-    ->
-Render (FastAPI API)
-    ->
-Neon Postgres
-    <-
-GitHub Actions scheduled sync
-```
+## 技术栈
 
-这意味着：
+- 前端：React 19 + Vite + TypeScript + PWA
+- 后端：FastAPI + SQLAlchemy
+- 数据库：SQLite（本地开发）/ Neon Postgres（生产）
+- 同步：GitHub Actions 定时执行 `python -m ingestion.run_sync`
+- 部署：Vercel（前端）+ Render（API）
 
-- `frontend/` 是唯一线上前端工作目录
-- `backend/` 承担正式 API 服务
-- `ingestion/` 承担生产同步逻辑
-- `.github/workflows/sync-production.yml` 负责每 4 小时写一次生产库
-- `.github/workflows/deploy-pages.yml` 已下线，`GitHub Pages + output/` 不再是正式发布链路
+## 当前数据覆盖
 
-## 最小上线步骤
+当前已经纳入主线的连接器与来源：
 
-如果你现在要把这套项目真正跑上线，最小闭环就是这 5 步：
+- `ncpa_official`
+  国家大剧院官网，提供场次与动态。
+- `bjry_official`
+  北京人艺官网，提供场次与动态。
+- `tqpac_official`
+  天桥艺术中心官网，当前主要提供动态信号。
 
-1. 在 Neon 创建生产 Postgres，并拿到连接串
-2. 确认 GitHub 仓库默认分支
-   - 当前本地仓库分支仍是 `master`；如果远端默认分支也还是 `master`，就先按 `master` 接自动部署，别一上来强改分支名
-3. 在 Render 通过仓库里的 `render.yaml` 创建 API 服务，填好后端环境变量
-4. 在 Vercel 以 `frontend/` 为工作目录创建前端项目，填好 `VITE_API_BASE_URL`
-5. 在 GitHub Secrets 里配置 `PROD_DATABASE_URL`，启用 `sync-production.yml`
-6. 手动触发一次 `sync-production.yml`，确认数据库有真实数据，再打开前端验收
+当前数据表与聚合层：
 
-详细资源准备和逐项配置看：
-
-- [docs/production-architecture.md](/C:/Users/giant/Documents/New%20project/docs/production-architecture.md)
-- [docs/deployment-checklist.md](/C:/Users/giant/Documents/New%20project/docs/deployment-checklist.md)
+- `sources`
+- `shows`
+- `events`
+- `changes`
+- `signals`
+- `ticketing_offers`
+- `price_snapshots`
+- `sync_runs`
 
 ## 仓库结构
 
@@ -49,85 +61,19 @@ GitHub Actions scheduled sync
 .
 ├─ frontend/      # React + Vite + TypeScript + PWA
 ├─ backend/       # FastAPI + SQLAlchemy API
-├─ ingestion/     # 数据抓取、标准化、变化计算、写库
-├─ scripts/       # 历史脚本，仅保留参考价值
-├─ output/        # 历史静态产物，仅保留参考价值
-└─ docs/          # 生产部署、产品和战略文档
+├─ ingestion/     # 连接器、同步管线、变化与票务聚合
+├─ docs/          # 产品、部署、战略与当前状态文档
+├─ scripts/       # 本地开发辅助脚本
+├─ output/        # 历史静态产物，仅作参考
+└─ CHANGELOG.md   # 版本演进记录
 ```
-
-正式开发约定：
-
-- 改界面和交互：去 `frontend/`
-- 改 API、查询和数据库模型：去 `backend/`
-- 改同步、抓取和变化计算：去 `ingestion/`
-- 改部署和产品文档：去 `docs/`
-
-不是当前主线的目录：
-
-- `scripts/`
-  只保留旧抓取逻辑的历史参考，不再承接正式生产部署。
-- `output/`
-  只保留旧静态页面产物，不再作为线上交付物。
-
-## 当前能力范围
-
-当前仓库已经具备这些基础能力：
-
-- React + Vite + TypeScript 前端工程
-- FastAPI 后端服务
-- SQLite 本地开发默认库
-- Postgres 生产部署路径
-- 官方场次与官方动态的 ingestion 主链
-- `signals`、`changes`、`price_snapshots` 等决策数据层
-- 决策驾驶舱首页、想看页、变化页、剧目详情页
-- 手动主题切换与 token 化主题架构
-- PWA 安装能力与 service worker 更新控制
-
-当前开放的核心 API：
-
-- `GET /api/health`
-- `GET /api/meta`
-- `GET /api/calendar`
-- `GET /api/shows`
-- `GET /api/shows/:show_id`
-- `GET /api/changes`
-- `GET /api/signals`
-- `POST /api/sync/run`
-
-说明：
-
-- `POST /api/sync/run` 仍保留作为手动运维入口
-- 生产环境的主同步路径不是这个接口，而是 GitHub Actions 直接运行 `python -m ingestion.run_sync` 写 Neon
-
-## 环境文件
-
-本地开发和生产部署现在分开维护：
-
-- 本地开发：
-  - [backend/.env.example](/C:/Users/giant/Documents/New%20project/backend/.env.example)
-  - [frontend/.env.example](/C:/Users/giant/Documents/New%20project/frontend/.env.example)
-- 生产模板：
-  - [backend/.env.production.example](/C:/Users/giant/Documents/New%20project/backend/.env.production.example)
-  - [frontend/.env.production.example](/C:/Users/giant/Documents/New%20project/frontend/.env.production.example)
-
-默认规则：
-
-- 本地后端默认用 `sqlite:///./backend/dev.db`
-- 生产后端统一用 Neon Postgres
-- 本地前端默认走 Vite `/api` 代理
-- 生产前端通过 `VITE_API_BASE_URL` 直连 Render API
 
 ## 本地开发
 
-### 1. 安装 Python 依赖
+### 1. 安装后端依赖
 
 ```powershell
 python -m pip install -r backend\requirements.txt
-```
-
-如需启用 Playwright 浏览器抓取：
-
-```powershell
 python -m playwright install chromium
 ```
 
@@ -139,42 +85,48 @@ npm install
 cd ..
 ```
 
-### 3. 运行一次同步
+### 3. 重建本地开发库
+
+当 `backend/dev.db` 跟不上当前 schema 时，直接重建：
 
 ```powershell
-python -m ingestion.run_sync --today 2026-04-09
+python .\scripts\reset_dev_db.py --today 2026-04-12
 ```
 
-### 4. 启动后端 API
+### 4. 手动跑一次同步
+
+```powershell
+python -m ingestion.run_sync --today 2026-04-12
+```
+
+### 5. 启动后端
 
 ```powershell
 python -m uvicorn backend.app.main:app --reload
 ```
 
-默认地址：
-
 - API: <http://127.0.0.1:8000>
 - Docs: <http://127.0.0.1:8000/docs>
 
-### 5. 启动前端开发服务器
+### 6. 启动前端
 
 ```powershell
 cd .\frontend
 npm run dev
 ```
 
-默认地址：
+- App: <http://127.0.0.1:5173>
 
-- <http://127.0.0.1:5173>
+## 常用检查
 
-## 代码质量与验证
+如果使用根目录 `package.json` 的管理脚本：
 
-项目当前固定运行时版本：
+```powershell
+npm run frontend:check
+npm run backend:test
+```
 
-- Node `24.x`
-- Python `3.13.x`
-
-常用验证命令：
+等价命令：
 
 ```powershell
 cd .\frontend
@@ -182,51 +134,53 @@ npm run check
 ```
 
 ```powershell
-python - <<'PY'
-import pathlib
-import py_compile
-
-for root in (pathlib.Path("backend/app"), pathlib.Path("ingestion")):
-    for path in root.rglob("*.py"):
-        py_compile.compile(str(path), doraise=True)
-print("Compiled backend/app and ingestion Python modules.")
-PY
+python -m unittest backend.tests.test_search_filters -v
 ```
 
-```powershell
-python - <<'PY'
-from fastapi.testclient import TestClient
-from backend.app.main import app
+## 生产架构
 
-client = TestClient(app)
-assert client.get("/api/health").status_code == 200
-assert client.get("/api/meta").status_code == 200
-print("Smoke test passed.")
-PY
+```text
+Vercel (frontend PWA)
+    ->
+Render (FastAPI API)
+    ->
+Neon Postgres
+    <-
+GitHub Actions sync-production.yml
 ```
+
+这条链路意味着：
+
+- `frontend/` 是唯一线上前端目录
+- `backend/` 负责线上 API
+- `ingestion/` 负责同步与聚合
+- GitHub Actions 负责定时写生产库
+- `output/` 和旧 Pages 链路不再作为正式发布方式
 
 ## 文档入口
 
-如果你要快速理解项目，建议按这个顺序看：
+建议按这个顺序理解仓库：
 
-1. [README.md](/C:/Users/giant/Documents/New%20project/README.md)
-2. [docs/production-architecture.md](/C:/Users/giant/Documents/New%20project/docs/production-architecture.md)
-3. [docs/deployment-checklist.md](/C:/Users/giant/Documents/New%20project/docs/deployment-checklist.md)
-4. [docs/product-prd.md](/C:/Users/giant/Documents/New%20project/docs/product-prd.md)
-5. [docs/project-strategy.md](/C:/Users/giant/Documents/New%20project/docs/project-strategy.md)
+1. [README.md](README.md)
+2. [docs/current-status.md](docs/current-status.md)
+3. [docs/founder-intent.md](docs/founder-intent.md)
+4. [docs/product-prd.md](docs/product-prd.md)
+5. [docs/production-architecture.md](docs/production-architecture.md)
+6. [docs/deployment-checklist.md](docs/deployment-checklist.md)
+7. [docs/project-strategy.md](docs/project-strategy.md)
+8. [docs/vibe-coding-playbook.md](docs/vibe-coding-playbook.md)
+
+## 版本与 GitHub 管理
+
+- 仓库当前版本口径统一为 `v1.5.0`
+- 版本变更记录写入 [CHANGELOG.md](CHANGELOG.md)
+- 默认展示应以 `master` 的最新可运行提交为准
+- 不再用提交信息里的 `v1.1`、`v1.2` 文案充当真实版本号
+- 对外版本建议使用 Git tag 或 GitHub Release 管理
 
 ## 当前边界
 
-- 现在已接入第一批官方开放源和官方动态源，但还没有接入真实的大麦 / 猫眼采集器
-- `watchlist` 仍保存在浏览器本地，不做跨设备同步
-- `scripts/` 与 `output/` 仍留在仓库里，但只做历史参考
-- 正式生产同步先放在 GitHub Actions，不在 Render 上跑浏览器抓取
-
-## 后续演进方向
-
-在最小上线闭环稳定之后，下一阶段最值得做的是：
-
-- 扩大官方动态和票务来源覆盖面
-- 提升 `Signal` 匹配质量和变化判断质量
-- 引入推荐主题和更完整的皮肤包
-- 评估 Tauri 桌面壳，把这套 PWA 包成桌面 App
+- 票务平台连接器（大麦、猫眼）还在规划中，尚未进入正式同步主线
+- `watch / bought / seen` 与个人偏好目前保存在浏览器本地
+- 实验性 assistant 接口还没有接入主导航 UI
+- `output/` 仍保留在仓库里，但仅作历史参考

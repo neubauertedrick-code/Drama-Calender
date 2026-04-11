@@ -4,11 +4,12 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from ingestion.common import APP_DESCRIPTION, APP_TITLE, NOTES, SOURCE_OPTIONS, sort_key
-from ..models import Change, Event, PriceSnapshot, Show, Signal, Source, SyncRun
+from ingestion.connectors import get_connector_catalog, get_source_options
+from ..models import Change, Event, PriceSnapshot, Show, Signal, Source, SyncRun, TicketingOffer
 
 
 def empty_payload() -> dict[str, Any]:
@@ -17,7 +18,14 @@ def empty_payload() -> dict[str, Any]:
         "app_description": APP_DESCRIPTION,
         "generated_at": "",
         "generated_at_label": "",
-        "sources": [],
+        "sources": get_source_options(),
+        "connectors": get_connector_catalog(),
+        "connector_runs": [],
+        "cities": sorted({item.get("city") or "" for item in get_connector_catalog() if item.get("city")}),
+        "categories": [],
+        "venues": [],
+        "districts": [],
+        "connector_kinds": [],
         "stats": {
             "event_count": 0,
             "show_count": 0,
@@ -27,6 +35,7 @@ def empty_payload() -> dict[str, Any]:
             "changed_show_count": 0,
             "by_source": {},
             "by_genre": {},
+            "by_category": {},
         },
         "months": [],
         "notes": [],
@@ -34,6 +43,7 @@ def empty_payload() -> dict[str, Any]:
         "events": [],
         "changes": [],
         "signals": [],
+        "ticketing_offers": [],
     }
 
 
@@ -93,7 +103,44 @@ def _get_sources(db: Session, payload: dict[str, Any]) -> list[dict[str, Any]]:
             )
             for row in ordered_rows
         ]
-    return list(payload.get("sources") or SOURCE_OPTIONS)
+    return list(payload.get("sources") or get_source_options() or SOURCE_OPTIONS)
+
+
+def _distinct_non_empty(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    items: list[str] = []
+    for value in values:
+        cleaned = (value or "").strip()
+        if not cleaned or cleaned in seen:
+            continue
+        seen.add(cleaned)
+        items.append(cleaned)
+    return items
+
+
+def _get_distinct_event_values(db: Session, column: Any) -> list[str]:
+    rows = db.execute(select(column).where(column.is_not(None)).distinct().order_by(column)).scalars().all()
+    return _distinct_non_empty([str(row) for row in rows if row is not None])
+
+
+def _get_connector_kinds(db: Session, payload: dict[str, Any]) -> list[str]:
+    values = _get_distinct_event_values(db, Event.connector_kind)
+    if values:
+        return values
+    return list(payload.get("connector_kinds") or [])
+
+
+def _merge_distinct_values(*groups: list[str]) -> list[str]:
+    seen: set[str] = set()
+    merged: list[str] = []
+    for group in groups:
+        for value in group:
+            cleaned = (value or "").strip()
+            if not cleaned or cleaned in seen:
+                continue
+            seen.add(cleaned)
+            merged.append(cleaned)
+    return merged
 
 
 def _get_months(db: Session) -> list[str]:
@@ -123,10 +170,32 @@ def _payload_stats(payload: dict[str, Any]) -> dict[str, Any]:
     return payload.get("stats", {}) if payload else {}
 
 
+def _normalize_text_filter_value(value: str | None) -> str:
+    cleaned = " ".join((value or "").strip().split())
+    return cleaned.replace(" ", "").lower()
+
+
+def _normalize_text_column(column: Any) -> Any:
+    normalized = func.lower(func.coalesce(column, ""))
+    normalized = func.replace(normalized, " ", "")
+    normalized = func.replace(normalized, "　", "")
+    return normalized
+
+
+def _apply_text_contains_filter(query: Any, columns: list[Any], value: str | None) -> Any:
+    normalized_value = _normalize_text_filter_value(value)
+    if not normalized_value:
+        return query
+
+    pattern = f"%{normalized_value}%"
+    return query.where(or_(*[_normalize_text_column(column).like(pattern) for column in columns]))
+
+
 def _build_stats(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
     payload_stats = _payload_stats(payload)
     by_source_rows = db.execute(select(Event.source, func.count()).group_by(Event.source)).all()
     by_genre_rows = db.execute(select(Event.genre, func.count()).group_by(Event.genre)).all()
+    by_category_rows = db.execute(select(Event.category, func.count()).group_by(Event.category)).all()
 
     event_count = db.scalar(select(func.count()).select_from(Event)) or 0
     show_count = db.scalar(select(func.count()).select_from(Show)) or 0
@@ -142,13 +211,33 @@ def _build_stats(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
         "changed_show_count": payload_stats.get("changed_show_count", 0),
         "by_source": {source: count for source, count in by_source_rows},
         "by_genre": {genre: count for genre, count in by_genre_rows},
+        "by_category": {category: count for category, count in by_category_rows},
+    }
+
+
+def _build_filter_payload(db: Session, payload: dict[str, Any]) -> dict[str, list[str]]:
+    cities = _merge_distinct_values(
+        _get_distinct_event_values(db, Event.city),
+        list(payload.get("cities") or []),
+        [item.get("city") or "" for item in get_connector_catalog()],
+    )
+    categories = _get_distinct_event_values(db, Event.category)
+    venues = _get_distinct_event_values(db, Event.venue_name)
+    districts = _get_distinct_event_values(db, Event.district)
+    connector_kinds = _get_connector_kinds(db, payload)
+    return {
+        "cities": cities,
+        "categories": categories or list(payload.get("categories") or []),
+        "venues": venues or list(payload.get("venues") or []),
+        "districts": districts or list(payload.get("districts") or []),
+        "connector_kinds": connector_kinds,
     }
 
 
 def build_price_snapshots_for_show(db: Session, show_id: str, *, limit: int = 50) -> list[dict[str, Any]]:
     rows = db.execute(
         select(PriceSnapshot)
-        .where(PriceSnapshot.show_id == show_id, PriceSnapshot.platform == "official")
+        .where(PriceSnapshot.show_id == show_id)
         .order_by(PriceSnapshot.captured_at.desc(), PriceSnapshot.event_id.asc())
         .limit(limit)
     ).scalars().all()
@@ -162,6 +251,7 @@ def build_price_snapshots_for_show(db: Session, show_id: str, *, limit: int = 50
                 "show_id": row.show_id,
                 "event_id": row.event_id,
                 "platform": row.platform,
+                "platform_name": raw_payload.get("platform_name") or row.platform,
                 "price_summary": row.price_summary or raw_payload.get("price") or "",
                 "price_min": row.price_min,
                 "price_max": row.price_max,
@@ -176,6 +266,46 @@ def build_price_snapshots_for_show(db: Session, show_id: str, *, limit: int = 50
             }
         )
     return snapshots
+
+
+def _serialize_ticketing_offer(row: TicketingOffer) -> dict[str, Any]:
+    payload = dict(row.raw_payload or {})
+    return {
+        "id": row.id,
+        "show_id": row.show_id,
+        "event_id": row.event_id,
+        "source_key": row.source_key,
+        "connector_key": row.connector_key,
+        "connector_kind": row.connector_kind,
+        "platform_key": row.platform_key,
+        "platform_name": row.platform_name,
+        "booking_url": row.booking_url,
+        "seat_map_url": row.seat_map_url,
+        "price_summary": row.price_summary,
+        "price_min": row.price_min,
+        "price_max": row.price_max,
+        "status": row.status,
+        "captured_at": row.captured_at.isoformat() if row.captured_at else "",
+        "ticket_tiers": list(payload.get("ticket_tiers") or []),
+        "date": payload.get("date") or "",
+        "time": payload.get("time"),
+        "time_label": payload.get("time_label") or "",
+        "venue_name": payload.get("venue_name") or "",
+        "district": payload.get("district") or "",
+        "category": payload.get("category") or "",
+        "title": payload.get("title") or "",
+        "short_title": payload.get("short_title") or "",
+    }
+
+
+def build_ticketing_offers_for_show(db: Session, show_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
+    rows = db.execute(
+        select(TicketingOffer)
+        .where(TicketingOffer.show_id == show_id)
+        .order_by(TicketingOffer.event_id.asc(), TicketingOffer.platform_name.asc())
+        .limit(limit)
+    ).scalars().all()
+    return [_serialize_ticketing_offer(row) for row in rows]
 
 
 def _serialize_signal(row: Signal) -> dict[str, Any]:
@@ -210,6 +340,7 @@ def build_meta_response(db: Session) -> dict[str, Any]:
     latest_sync = get_latest_sync(db)
     latest_success = get_latest_successful_sync(db)
     generated_at, generated_at_label = _format_generated_at(latest_success, payload)
+    filters = _build_filter_payload(db, payload)
 
     return {
         "app_title": payload.get("app_title") or APP_TITLE,
@@ -217,6 +348,12 @@ def build_meta_response(db: Session) -> dict[str, Any]:
         "generated_at": generated_at,
         "generated_at_label": generated_at_label,
         "sources": _get_sources(db, payload),
+        "connectors": list(payload.get("connectors") or get_connector_catalog()),
+        "cities": filters["cities"],
+        "categories": filters["categories"],
+        "venues": filters["venues"],
+        "districts": filters["districts"],
+        "connector_kinds": filters["connector_kinds"],
         "stats": _build_stats(db, payload),
         "months": _get_months(db),
         "notes": list(payload.get("notes") or NOTES),
@@ -224,7 +361,43 @@ def build_meta_response(db: Session) -> dict[str, Any]:
     }
 
 
-def build_calendar_response(db: Session, month: str | None = None, source_key: str = "all") -> dict[str, Any]:
+def _apply_browse_filters(
+    query: Any,
+    *,
+    source_key: str = "all",
+    city: str | None = None,
+    category: str | None = None,
+    venue_name: str | None = None,
+    district: str | None = None,
+    show_query: str | None = None,
+    actor_query: str | None = None,
+) -> Any:
+    if source_key != "all":
+        query = query.where(Event.source_key == source_key)
+    if city:
+        query = query.where(Event.city == city)
+    if category:
+        query = query.where(Event.category == category)
+    if venue_name:
+        query = query.where(Event.venue_name == venue_name)
+    if district:
+        query = query.where(Event.district == district)
+    query = _apply_text_contains_filter(query, [Event.title, Event.short_title], show_query)
+    query = _apply_text_contains_filter(query, [Event.cast_text], actor_query)
+    return query
+
+
+def build_calendar_response(
+    db: Session,
+    month: str | None = None,
+    source_key: str = "all",
+    city: str | None = None,
+    category: str | None = None,
+    venue_name: str | None = None,
+    district: str | None = None,
+    show_query: str | None = None,
+    actor_query: str | None = None,
+) -> dict[str, Any]:
     payload = get_latest_payload(db)
     latest_success = get_latest_successful_sync(db)
     generated_at, generated_at_label = _format_generated_at(latest_success, payload)
@@ -243,13 +416,25 @@ def build_calendar_response(db: Session, month: str | None = None, source_key: s
                 "months": months,
                 "selected_month": target_month,
                 "selected_source_key": source_key,
+                "selected_city": city or "",
+                "selected_category": category or "",
+                "selected_venue_name": venue_name or "",
+                "selected_district": district or "",
                 "day_summaries": [],
                 "events_by_date": {},
             }
         month_start, month_end = month_bounds
         query = query.where(Event.event_date >= month_start, Event.event_date < month_end)
-    if source_key != "all":
-        query = query.where(Event.source_key == source_key)
+    query = _apply_browse_filters(
+        query,
+        source_key=source_key,
+        city=city,
+        category=category,
+        venue_name=venue_name,
+        district=district,
+        show_query=show_query,
+        actor_query=actor_query,
+    )
 
     rows = db.execute(query).scalars().all()
     events = [_serialize_raw_payload(row.raw_payload) for row in rows]
@@ -276,12 +461,26 @@ def build_calendar_response(db: Session, month: str | None = None, source_key: s
         "months": months,
         "selected_month": target_month,
         "selected_source_key": source_key,
+        "selected_city": city or "",
+        "selected_category": category or "",
+        "selected_venue_name": venue_name or "",
+        "selected_district": district or "",
         "day_summaries": day_summaries,
         "events_by_date": dict(sorted(by_date.items())),
     }
 
 
-def build_shows_response(db: Session, source_key: str = "all", month: str | None = None) -> dict[str, Any]:
+def build_shows_response(
+    db: Session,
+    source_key: str = "all",
+    month: str | None = None,
+    city: str | None = None,
+    category: str | None = None,
+    venue_name: str | None = None,
+    district: str | None = None,
+    show_query: str | None = None,
+    actor_query: str | None = None,
+) -> dict[str, Any]:
     payload = get_latest_payload(db)
     latest_success = get_latest_successful_sync(db)
     generated_at, generated_at_label = _format_generated_at(latest_success, payload)
@@ -289,6 +488,16 @@ def build_shows_response(db: Session, source_key: str = "all", month: str | None
     query = select(Show)
     if source_key != "all":
         query = query.where(Show.source_key == source_key)
+    if city:
+        query = query.where(Show.city == city)
+    if category:
+        query = query.where(Show.category == category)
+    if venue_name:
+        query = query.where(Show.venue_name == venue_name)
+    if district:
+        query = query.where(Show.district == district)
+    query = _apply_text_contains_filter(query, [Show.title, Show.short_title], show_query)
+    query = _apply_text_contains_filter(query, [Show.cast_text], actor_query)
     if month:
         month_bounds = _month_bounds(month)
         if not month_bounds:
@@ -301,6 +510,11 @@ def build_shows_response(db: Session, source_key: str = "all", month: str | None
         valid_show_ids = db.execute(
             select(Event.show_id)
             .where(Event.event_date >= month_start, Event.event_date < month_end)
+            .where(Event.city == city if city else True)
+            .where(Event.source_key == source_key if source_key != "all" else True)
+            .where(Event.category == category if category else True)
+            .where(Event.venue_name == venue_name if venue_name else True)
+            .where(Event.district == district if district else True)
             .distinct()
         ).scalars().all()
         if not valid_show_ids:
@@ -346,6 +560,7 @@ def build_show_detail_response(db: Session, show_id: str) -> dict[str, Any] | No
         "show": _serialize_raw_payload(show.raw_payload),
         "events": [_serialize_raw_payload(row.raw_payload) for row in event_rows],
         "changes": [_serialize_raw_payload(row.raw_payload) for row in change_rows],
+        "ticketing_offers": build_ticketing_offers_for_show(db, show_id),
         "price_snapshots": build_price_snapshots_for_show(db, show_id),
         "signals": build_signals_for_show(db, show_id),
     }

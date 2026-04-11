@@ -1,18 +1,55 @@
-import { startTransition, useEffect, useMemo, useState } from "react";
+import {
+  startTransition,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEventHandler,
+  type PointerEvent as ReactPointerEvent,
+  type PointerEventHandler,
+} from "react";
 import { Link } from "react-router-dom";
+import { AvatarEntry } from "../components/AvatarEntry";
 import { useAppShellContext } from "../components/useAppShellContext";
+import { buildChangePreview, buildPersonalCalendarListItems, getMonthWindowKeys, getTodayKey } from "../lib/dashboard";
+import {
+  getLunarDateValue,
+  getLunarDayOptions,
+  getLunarLabel,
+  getLunarMonthOptions,
+  getSolarDateKeyFromLunarDate,
+  type LunarDayOption,
+  type LunarMonthOption,
+} from "../lib/lunar";
 import { api } from "../lib/api";
-import { buildChangePreview, buildPersonalCalendarListItems, getCurrentMonthKey, getMonthWindowKeys, getTodayKey } from "../lib/dashboard";
-import type { CalendarResponse, ChangeItem, PersonalCalendarListItem } from "../types";
+import type { CalendarResponse, ChangeItem, PersonalCalendarListItem, UserShowStateMap } from "../types";
 
-type HomeWeekDayModel = {
+type HomeCalendarMode = "week" | "month";
+type HomeDatePickerMode = "solar" | "lunar";
+type HomeTicketGroupKey = "bought" | "watch";
+
+type HomeMonthPosterSliceModel = {
+  id: string;
+  posterUrl: string;
+  fallbackLabel: string;
+};
+
+type HomeCalendarCellModel = {
   date: string;
-  weekdayLabel: string;
   dayLabel: string;
+  lunarLabel: string;
+  boughtCount: number;
+  posterSlices: HomeMonthPosterSliceModel[];
   isOutsideMonth: boolean;
   isToday: boolean;
   isSelected: boolean;
-  boughtCount: number;
+};
+
+type HomeCalendarRowModel = {
+  id: string;
+  cells: HomeCalendarCellModel[];
+  containsSelectedDate: boolean;
 };
 
 type HomeAlertStripModel = {
@@ -21,81 +58,228 @@ type HomeAlertStripModel = {
   isPlaceholder: boolean;
 };
 
-type HomeTicketFolderCardModel = {
+type HomeHeaderDateModel = {
+  dayLabel: string;
+  monthLabel: string;
+  yearLabel: string;
+  weekdayLabel: string;
+  lunarLabel: string;
+  fullLabel: string;
+};
+
+type HomeTicketCardModel = {
   id: string;
+  groupKey: HomeTicketGroupKey;
   showId: string;
-  badgeLabel: string;
-  timeLabel: string;
+  posterUrl: string;
   title: string;
   venueLabel: string;
+  timeLabel: string;
   seatLabel: string;
   statusLabel: string;
-  ticketLabel: string;
+  actionLabel: string | null;
 };
 
-type IconProps = {
-  className?: string;
+type HomeTicketGroupModel = {
+  key: HomeTicketGroupKey;
+  title: string;
+  countLabel: string;
+  cards: HomeTicketCardModel[];
 };
 
-const monthLabelFormatter = new Intl.DateTimeFormat("en-US", { month: "short" });
-const weekdayLabelFormatter = new Intl.DateTimeFormat("en-US", { weekday: "short" });
+type HomeCalendarRowLayout = {
+  height: number;
+  opacity: number;
+  reveal: number;
+  top: number;
+  translateY: number;
+};
+
+type HomeDataClient = {
+  getCalendar: (month: string) => Promise<CalendarResponse | null>;
+  getChanges: () => Promise<ChangeItem[]>;
+};
+
+type HomeSceneProps = {
+  showStateById: UserShowStateMap;
+  client: HomeDataClient;
+  todayKey?: string;
+  initialSelectedDate?: string;
+  initialMonthCalendars?: Record<string, CalendarResponse | null>;
+  initialChanges?: ChangeItem[];
+  changesLinkTo?: string;
+  buildShowLinkTo?: (showId: string) => string;
+};
+
+type SolarPickerState = {
+  year: number;
+  month: number;
+  day: number;
+};
+
+type LunarPickerState = {
+  year: number;
+  month: number;
+  day: number;
+  isLeap: boolean;
+};
+
+type PickerOption = {
+  key: string;
+  label: string;
+};
+
+type PickerColumnProps = {
+  label: string;
+  columnKey: string;
+  options: PickerOption[];
+  activeKey: string;
+  onSelect: (key: string) => void;
+};
+
+type HomeDatePickerSheetProps = {
+  isOpen: boolean;
+  mode: HomeDatePickerMode;
+  previewLabel: string;
+  solarYearOptions: number[];
+  solarState: SolarPickerState;
+  solarDayOptions: number[];
+  lunarMonthOptions: LunarMonthOption[];
+  lunarDayOptions: LunarDayOption[];
+  lunarState: LunarPickerState;
+  onClose: () => void;
+  onConfirm: () => void;
+  onModeChange: (mode: HomeDatePickerMode) => void;
+  onSolarYearChange: (value: number) => void;
+  onSolarMonthChange: (value: number) => void;
+  onSolarDayChange: (value: number) => void;
+  onLunarYearChange: (value: number) => void;
+  onLunarMonthChange: (value: LunarMonthOption) => void;
+  onLunarDayChange: (value: number) => void;
+};
+
+const CALENDAR_DRAG_DISTANCE = 220;
+const CALENDAR_DRAG_THRESHOLD = 6;
+const CALENDAR_SNAP_THRESHOLD = 0.48;
+const CALENDAR_FLICK_VELOCITY = 0.55;
+const CALENDAR_WEEK_CELL_HEIGHT = 96;
+const CALENDAR_MONTH_CELL_HEIGHT = 62;
+const CALENDAR_MONTH_ROW_GAP = 8;
+const CALENDAR_ROW_REVEAL_DELAY = 0.14;
+const CALENDAR_ROW_TRANSLATE = 12;
+const HOME_DATE_PICKER_YEAR_SPAN_BEFORE = 4;
+const HOME_DATE_PICKER_YEAR_SPAN_AFTER = 8;
+
+type CalendarDragSession = {
+  pointerId: number;
+  startY: number;
+  startProgress: number;
+  startTime: number;
+  hasDragged: boolean;
+};
+
+const CHINESE_WEEKDAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"] as const;
+
 const fullDateFormatter = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric",
   month: "long",
   day: "numeric",
   weekday: "long",
+});
+
+const weekdayFormatter = new Intl.DateTimeFormat("zh-CN", {
+  weekday: "short",
 });
 
 function getDateValue(value: string) {
   return new Date(`${value}T12:00:00`);
 }
 
-function getWeekDateKeys(dateKey: string) {
-  const anchor = getDateValue(dateKey);
-  const firstDay = new Date(anchor);
-  firstDay.setDate(anchor.getDate() - anchor.getDay());
+function toDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
-  return Array.from({ length: 7 }, (_, index) => {
-    const next = new Date(firstDay);
-    next.setDate(firstDay.getDate() + index);
-    const year = next.getFullYear();
-    const month = String(next.getMonth() + 1).padStart(2, "0");
-    const day = String(next.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  });
+function getMonthKey(value: string) {
+  return value.slice(0, 7);
+}
+
+function getWeekdayIndexMondayFirst(value: string) {
+  return (getDateValue(value).getDay() + 6) % 7;
+}
+
+function getDaysInMonth(year: number, month: number) {
+  return new Date(year, month, 0).getDate();
+}
+
+function clampDay(value: number, maxDay: number) {
+  return Math.max(1, Math.min(value, maxDay));
+}
+
+function buildCalendarGridDateKeys(monthKey: string) {
+  const [year, month] = monthKey.split("-").map(Number);
+  const firstDay = new Date(year, month - 1, 1);
+  const lastDay = new Date(year, month, 0);
+  const start = new Date(firstDay);
+  const end = new Date(lastDay);
+
+  start.setDate(firstDay.getDate() - getWeekdayIndexMondayFirst(toDateKey(firstDay)));
+  end.setDate(lastDay.getDate() + (6 - getWeekdayIndexMondayFirst(toDateKey(lastDay))));
+
+  const dates: string[] = [];
+  const cursor = new Date(start);
+
+  while (cursor <= end) {
+    dates.push(toDateKey(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  return dates;
+}
+
+function chunkByWeek<T>(items: T[]) {
+  const rows: T[][] = [];
+
+  for (let index = 0; index < items.length; index += 7) {
+    rows.push(items.slice(index, index + 7));
+  }
+
+  return rows;
 }
 
 function formatHeaderDay(value: string) {
-  return String(getDateValue(value).getDate()).padStart(2, "0");
+  return String(getDateValue(value).getDate());
 }
 
 function formatHeaderMonth(value: string) {
-  return monthLabelFormatter.format(getDateValue(value)).toUpperCase();
+  return `${getDateValue(value).getMonth() + 1}月`;
 }
 
 function formatHeaderYear(value: string) {
   return String(getDateValue(value).getFullYear());
 }
 
-function formatWeekdayLabel(value: string) {
-  return weekdayLabelFormatter.format(getDateValue(value)).toUpperCase();
+function formatHeaderWeekday(value: string) {
+  return weekdayFormatter.format(getDateValue(value)).replace("星期", "周");
 }
 
-function formatDayLabel(value: string) {
-  return String(getDateValue(value).getDate()).padStart(2, "0");
-}
-
-function formatFullDate(value: string) {
+function formatLongDate(value: string) {
   return fullDateFormatter.format(getDateValue(value));
 }
 
-function formatTicketBadge(date: string, todayKey: string) {
-  if (date < todayKey) {
-    return "PAST";
-  }
-  if (date === todayKey) {
-    return "TODAY";
-  }
-  return "UPCOMING";
+function formatDayLabel(value: string) {
+  return String(getDateValue(value).getDate());
+}
+
+function formatTimeLabel(value?: string | null) {
+  return value || "时间待定";
+}
+
+function toPosterFallbackLabel(title: string) {
+  const compact = title.replace(/\s+/g, "");
+  return compact.slice(0, 2).toUpperCase();
 }
 
 function buildAlertStripModel(changes: ChangeItem[]) {
@@ -103,210 +287,519 @@ function buildAlertStripModel(changes: ChangeItem[]) {
 
   if (priorityChange) {
     return {
-      label: priorityChange.label || "突发消息",
+      label: "变化提醒",
       message: priorityChange.summary,
       isPlaceholder: false,
     } satisfies HomeAlertStripModel;
   }
 
   return {
-    label: "突发消息",
-    message: "暂时没有新的突发提醒，后续这里统一承接首页消息。",
+    label: "暂无变化",
+    message: "目前没有新的重要变化，提醒位会在有变化时主动抬高优先级。",
     isPlaceholder: true,
   } satisfies HomeAlertStripModel;
 }
 
-function buildWeekDayModels(
-  weekDates: string[],
-  displayMonthKey: string,
+function groupBoughtItemsByDate(items: PersonalCalendarListItem[]) {
+  const map = new Map<string, PersonalCalendarListItem[]>();
+
+  for (const item of items) {
+    const group = map.get(item.event.date);
+    if (group) {
+      group.push(item);
+      continue;
+    }
+    map.set(item.event.date, [item]);
+  }
+
+  return map;
+}
+
+function sortCalendarItemsByTime(items: PersonalCalendarListItem[]) {
+  return [...items].sort((left, right) => {
+    const leftTime = left.event.time || "99:99";
+    const rightTime = right.event.time || "99:99";
+    return leftTime.localeCompare(rightTime);
+  });
+}
+
+function buildCalendarRows(
+  gridDates: string[],
+  selectedMonthKey: string,
   selectedDate: string,
   todayKey: string,
-  boughtCountByDate: Map<string, number>,
+  boughtItemsByDate: Map<string, PersonalCalendarListItem[]>,
 ) {
-  return weekDates.map((date) => ({
-    date,
-    weekdayLabel: formatWeekdayLabel(date),
-    dayLabel: formatDayLabel(date),
-    isOutsideMonth: !date.startsWith(displayMonthKey),
-    isToday: date === todayKey,
-    isSelected: date === selectedDate,
-    boughtCount: boughtCountByDate.get(date) ?? 0,
-  })) satisfies HomeWeekDayModel[];
+  const cells = gridDates.map((date) => {
+    const boughtItems = sortCalendarItemsByTime(boughtItemsByDate.get(date) ?? []);
+
+    return {
+      date,
+      dayLabel: formatDayLabel(date),
+      lunarLabel: getLunarLabel(date),
+      boughtCount: boughtItems.length,
+      posterSlices: boughtItems.map((item) => ({
+        id: item.event.id,
+        posterUrl: item.event.poster_url,
+        fallbackLabel: toPosterFallbackLabel(item.event.short_title || item.event.title),
+      })),
+      isOutsideMonth: !date.startsWith(selectedMonthKey),
+      isToday: date === todayKey,
+      isSelected: date === selectedDate,
+    } satisfies HomeCalendarCellModel;
+  });
+
+  return chunkByWeek(cells).map((row, index) => ({
+    id: `${row[0]?.date ?? index}`,
+    cells: row,
+    containsSelectedDate: row.some((cell) => cell.isSelected),
+  })) satisfies HomeCalendarRowModel[];
 }
 
-function buildTicketFolderCards(items: PersonalCalendarListItem[], todayKey: string) {
-  return items.map((item) => ({
+function getRowRevealProgress(progress: number, distanceFromAnchor: number) {
+  if (distanceFromAnchor === 0) {
+    return 1;
+  }
+
+  const delay = Math.min(distanceFromAnchor * CALENDAR_ROW_REVEAL_DELAY, 0.42);
+  if (progress <= delay) {
+    return 0;
+  }
+
+  return Math.min(1, (progress - delay) / (1 - delay));
+}
+
+function buildHeaderDateModel(dateKey: string) {
+  const lunarValue = getLunarDateValue(dateKey);
+
+  return {
+    dayLabel: formatHeaderDay(dateKey),
+    monthLabel: formatHeaderMonth(dateKey),
+    yearLabel: formatHeaderYear(dateKey),
+    weekdayLabel: formatHeaderWeekday(dateKey),
+    lunarLabel: lunarValue ? `${lunarValue.monthLabel}${lunarValue.dayLabel}` : "",
+    fullLabel: formatLongDate(dateKey),
+  } satisfies HomeHeaderDateModel;
+}
+
+function buildTicketCards(items: PersonalCalendarListItem[], groupKey: HomeTicketGroupKey) {
+  return sortCalendarItemsByTime(items).map((item) => ({
     id: item.event.id,
+    groupKey,
     showId: item.event.show_id,
-    badgeLabel: formatTicketBadge(item.event.date, todayKey),
-    timeLabel: item.event.time || "时间待定",
+    posterUrl: item.event.poster_url,
     title: item.event.short_title || item.event.title,
     venueLabel: item.event.venue_name || item.event.venue || "场馆待定",
-    seatLabel: "待同步",
-    statusLabel: item.event.date < todayKey ? "已过场" : "已买",
-    ticketLabel: "DIGITAL TICKET",
-  })) satisfies HomeTicketFolderCardModel[];
+    timeLabel: formatTimeLabel(item.event.time),
+    seatLabel: groupKey === "bought" ? "座位待同步" : "待购票后同步",
+    statusLabel: groupKey === "bought" ? "已买" : "未买",
+    actionLabel: groupKey === "bought" ? "查看凭证" : null,
+  })) satisfies HomeTicketCardModel[];
 }
 
-function BellIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M12 4a4 4 0 0 0-4 4v1.1c0 .9-.3 1.8-.8 2.6L6 13.5V15h12v-1.5l-1.2-1.8c-.5-.8-.8-1.7-.8-2.6V8a4 4 0 0 0-4-4Zm0 16a2.5 2.5 0 0 1-2.3-1.5h4.6A2.5 2.5 0 0 1 12 20Z"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.7"
-      />
-    </svg>
+function buildTicketGroups(boughtItems: PersonalCalendarListItem[], watchItems: PersonalCalendarListItem[]) {
+  const groups: HomeTicketGroupModel[] = [];
+  const boughtCards = buildTicketCards(boughtItems, "bought");
+  const watchCards = buildTicketCards(watchItems, "watch");
+
+  if (boughtCards.length) {
+    groups.push({
+      key: "bought",
+      title: "已买",
+      countLabel: `${boughtCards.length} 场`,
+      cards: boughtCards,
+    });
+  }
+
+  if (watchCards.length) {
+    groups.push({
+      key: "watch",
+      title: "想看未买",
+      countLabel: `${watchCards.length} 场`,
+      cards: watchCards,
+    });
+  }
+
+  return groups;
+}
+
+function defaultBuildShowLinkTo(showId: string) {
+  return `/shows/${encodeURIComponent(showId)}`;
+}
+
+function getSolarPickerState(dateKey: string): SolarPickerState {
+  const date = getDateValue(dateKey);
+  return {
+    year: date.getFullYear(),
+    month: date.getMonth() + 1,
+    day: date.getDate(),
+  };
+}
+
+function getLunarPickerState(dateKey: string): LunarPickerState {
+  const lunarValue = getLunarDateValue(dateKey);
+  if (!lunarValue) {
+    const solarState = getSolarPickerState(dateKey);
+    return {
+      year: solarState.year,
+      month: solarState.month,
+      day: solarState.day,
+      isLeap: false,
+    };
+  }
+
+  return {
+    year: lunarValue.year,
+    month: lunarValue.month,
+    day: lunarValue.day,
+    isLeap: lunarValue.isLeap,
+  };
+}
+
+function getSolarDateKeyFromSolarState(state: SolarPickerState) {
+  return toDateKey(new Date(state.year, state.month - 1, state.day));
+}
+
+function getSolarYearOptions(baseYear: number) {
+  return Array.from(
+    { length: HOME_DATE_PICKER_YEAR_SPAN_BEFORE + HOME_DATE_PICKER_YEAR_SPAN_AFTER + 1 },
+    (_, index) => baseYear - HOME_DATE_PICKER_YEAR_SPAN_BEFORE + index,
   );
 }
 
-function AvatarIcon({ className }: IconProps) {
+function buildPreviewDateLabel(dateKey: string, pickerMode: HomeDatePickerMode) {
+  if (pickerMode === "solar") {
+    return formatLongDate(dateKey);
+  }
+
+  const lunarValue = getLunarDateValue(dateKey);
+  if (!lunarValue) {
+    return formatLongDate(dateKey);
+  }
+
+  return `${lunarValue.yearLabel}${lunarValue.monthLabel}${lunarValue.dayLabel}`;
+}
+
+function buildPickerOptions(values: Array<number | string>, formatter: (value: number | string) => string) {
+  return values.map((value) => ({
+    key: String(value),
+    label: formatter(value),
+  }));
+}
+
+function PickerColumn({ label, columnKey, options, activeKey, onSelect }: PickerColumnProps) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const activeButton = listRef.current?.querySelector<HTMLButtonElement>('[data-picker-active="true"]');
+    activeButton?.scrollIntoView({ block: "center", behavior: "auto" });
+  }, [activeKey]);
+
   return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M12 12a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Zm0 2c-3.3 0-6 2.1-6 4.7V20h12v-1.3c0-2.6-2.7-4.7-6-4.7Z"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.7"
-      />
-    </svg>
+    <div className="home-date-picker-column">
+      <span className="home-date-picker-column-label">{label}</span>
+      <div ref={listRef} className="home-date-picker-options" data-picker-column={columnKey}>
+        {options.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            className={`home-date-picker-option ${option.key === activeKey ? "is-active" : ""}`}
+            data-picker-active={option.key === activeKey ? "true" : "false"}
+            onClick={() => onSelect(option.key)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
-function WeekModeIcon({ className }: IconProps) {
+function HomeDatePickerSheet({
+  isOpen,
+  mode,
+  previewLabel,
+  solarYearOptions,
+  solarState,
+  solarDayOptions,
+  lunarMonthOptions,
+  lunarDayOptions,
+  lunarState,
+  onClose,
+  onConfirm,
+  onModeChange,
+  onSolarYearChange,
+  onSolarMonthChange,
+  onSolarDayChange,
+  onLunarYearChange,
+  onLunarMonthChange,
+  onLunarDayChange,
+}: HomeDatePickerSheetProps) {
+  if (!isOpen) {
+    return null;
+  }
+
+  const solarYearPickerOptions = buildPickerOptions(solarYearOptions, (value) => `${value}年`);
+  const solarMonthPickerOptions = buildPickerOptions(
+    Array.from({ length: 12 }, (_, index) => index + 1),
+    (value) => `${value}月`,
+  );
+  const solarDayPickerOptions = buildPickerOptions(solarDayOptions, (value) => `${value}日`);
+  const lunarYearPickerOptions = buildPickerOptions(solarYearOptions, (value) => `${value}年`);
+  const lunarMonthPickerOptions = lunarMonthOptions.map((option) => ({
+    key: `${option.month}-${option.isLeap ? "1" : "0"}`,
+    label: option.label,
+  }));
+  const lunarDayPickerOptions = lunarDayOptions.map((option) => ({
+    key: String(option.day),
+    label: option.label,
+  }));
+
   return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="4" y="6" width="16" height="13" rx="3" fill="none" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M8 4v4M16 4v4M4 10h16" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
-    </svg>
+    <div className="home-date-picker-scrim" onClick={onClose}>
+      <section
+        className="home-date-picker-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="跳转指定日期"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="home-date-picker-head">
+          <div>
+            <p className="home-date-picker-kicker">跳转指定日期</p>
+            <strong className="home-date-picker-preview">{previewLabel}</strong>
+          </div>
+          <div className="home-date-picker-mode-toggle" role="tablist" aria-label="日期制式">
+            <button
+              type="button"
+              className={`home-date-picker-mode-button ${mode === "solar" ? "is-active" : ""}`}
+              onClick={() => onModeChange("solar")}
+            >
+              公历
+            </button>
+            <button
+              type="button"
+              className={`home-date-picker-mode-button ${mode === "lunar" ? "is-active" : ""}`}
+              onClick={() => onModeChange("lunar")}
+            >
+              农历
+            </button>
+          </div>
+        </div>
+
+        <div className="home-date-picker-wheels">
+          {mode === "solar" ? (
+            <>
+              <PickerColumn
+                label="年份"
+                columnKey="solar-year"
+                options={solarYearPickerOptions}
+                activeKey={String(solarState.year)}
+                onSelect={(value) => onSolarYearChange(Number(value))}
+              />
+              <PickerColumn
+                label="月份"
+                columnKey="solar-month"
+                options={solarMonthPickerOptions}
+                activeKey={String(solarState.month)}
+                onSelect={(value) => onSolarMonthChange(Number(value))}
+              />
+              <PickerColumn
+                label="日期"
+                columnKey="solar-day"
+                options={solarDayPickerOptions}
+                activeKey={String(solarState.day)}
+                onSelect={(value) => onSolarDayChange(Number(value))}
+              />
+            </>
+          ) : (
+            <>
+              <PickerColumn
+                label="年份"
+                columnKey="lunar-year"
+                options={lunarYearPickerOptions}
+                activeKey={String(lunarState.year)}
+                onSelect={(value) => onLunarYearChange(Number(value))}
+              />
+              <PickerColumn
+                label="月份"
+                columnKey="lunar-month"
+                options={lunarMonthPickerOptions}
+                activeKey={`${lunarState.month}-${lunarState.isLeap ? "1" : "0"}`}
+                onSelect={(value) => {
+                  const [month, isLeap] = value.split("-");
+                  const option = lunarMonthOptions.find(
+                    (item) => item.month === Number(month) && item.isLeap === (isLeap === "1"),
+                  );
+                  if (option) {
+                    onLunarMonthChange(option);
+                  }
+                }}
+              />
+              <PickerColumn
+                label="日期"
+                columnKey="lunar-day"
+                options={lunarDayPickerOptions}
+                activeKey={String(lunarState.day)}
+                onSelect={(value) => onLunarDayChange(Number(value))}
+              />
+            </>
+          )}
+        </div>
+
+        <div className="home-date-picker-actions">
+          <button type="button" className="home-date-picker-text-button" onClick={onClose}>
+            取消
+          </button>
+          <button type="button" className="home-date-picker-confirm-button" onClick={onConfirm}>
+            确定
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 
-function MonthModeIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M6 8h12M6 12h12M6 16h12" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.9" />
-    </svg>
-  );
-}
-
-function YearModeIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="5" y="5" width="5" height="5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-      <rect x="14" y="5" width="5" height="5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-      <rect x="5" y="14" width="5" height="5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-      <rect x="14" y="14" width="5" height="5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-    </svg>
-  );
-}
-
-function TicketIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M5 8.5A2.5 2.5 0 0 0 7.5 11v2A2.5 2.5 0 0 0 5 15.5V18h14v-2.5A2.5 2.5 0 0 0 16.5 13v-2A2.5 2.5 0 0 0 19 8.5V6H5v2.5Z"
-        fill="none"
-        stroke="currentColor"
-        strokeLinejoin="round"
-        strokeWidth="1.7"
-      />
-      <path d="M12 6v12" fill="none" stroke="currentColor" strokeDasharray="2.2 2.2" strokeWidth="1.5" />
-    </svg>
-  );
-}
-
-type HomeViewModeButtonProps = {
-  label: string;
-  icon: React.ComponentType<IconProps>;
-  active?: boolean;
-};
-
-function HomeViewModeButton({ label, icon: Icon, active = false }: HomeViewModeButtonProps) {
-  return (
-    <button type="button" className={`home-view-mode-button ${active ? "is-active" : "is-placeholder"}`} aria-pressed={active}>
-      <Icon className="home-view-mode-icon" />
-      <span>{label}</span>
-    </button>
-  );
-}
-
-type HomeWeekDayButtonProps = {
-  day: HomeWeekDayModel;
+type HomeCalendarDayButtonProps = {
+  cell: HomeCalendarCellModel;
   onSelect: (date: string) => void;
 };
 
-function HomeWeekDayButton({ day, onSelect }: HomeWeekDayButtonProps) {
+function HomeCalendarDayButton({ cell, onSelect }: HomeCalendarDayButtonProps) {
   return (
     <button
       type="button"
-      className={`home-week-day-button ${day.isOutsideMonth ? "is-outside-month" : ""} ${day.isToday ? "is-today" : ""} ${day.isSelected ? "is-selected" : ""}`}
-      onClick={() => onSelect(day.date)}
-      data-week-date={day.date}
+      className={`home-calendar-day-button ${cell.isOutsideMonth ? "is-outside-month" : ""} ${cell.isToday ? "is-today" : ""} ${cell.isSelected ? "is-selected" : ""} ${cell.boughtCount ? "has-bought" : ""}`}
+      onClick={() => onSelect(cell.date)}
+      aria-label={formatLongDate(cell.date)}
+      data-calendar-date={cell.date}
+      data-lunar-label={cell.lunarLabel}
+      data-outside-month={cell.isOutsideMonth ? "true" : "false"}
     >
-      <span className="home-week-day-label">{day.weekdayLabel}</span>
-      <strong className="home-week-day-number">{day.dayLabel}</strong>
-      <span className={`home-week-day-dot ${day.boughtCount ? "has-bought" : ""}`} aria-hidden="true" />
+      {cell.posterSlices.length ? (
+        <div
+          className="home-calendar-day-poster-stack"
+          style={{ gridTemplateRows: `repeat(${cell.posterSlices.length}, minmax(0, 1fr))` }}
+        >
+          {cell.posterSlices.map((slice) => (
+            <span
+              key={slice.id}
+              className={`home-calendar-day-poster-slice ${slice.posterUrl ? "" : "is-placeholder"}`}
+              data-poster-slice={slice.id}
+              style={slice.posterUrl ? { backgroundImage: `url("${slice.posterUrl}")` } : undefined}
+            >
+              {slice.posterUrl ? null : <span className="home-calendar-day-poster-fallback">{slice.fallbackLabel}</span>}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      <span className="home-calendar-day-number">{cell.dayLabel}</span>
+      <span className="home-calendar-day-lunar">{cell.lunarLabel}</span>
+
+      {cell.boughtCount ? (
+        <span className="home-calendar-day-count-badge" data-count-badge={cell.boughtCount}>
+          {cell.boughtCount}
+        </span>
+      ) : null}
     </button>
   );
 }
 
-type HomeTicketFolderCardProps = {
-  card: HomeTicketFolderCardModel;
+type HomeTicketCardProps = {
+  card: HomeTicketCardModel;
+  buildShowLinkTo: (showId: string) => string;
 };
 
-function HomeTicketFolderCard({ card }: HomeTicketFolderCardProps) {
+function HomeTicketCard({ card, buildShowLinkTo }: HomeTicketCardProps) {
   return (
-    <article className="home-ticket-card" data-ticket-card={card.id}>
-      <div className="home-ticket-card-top">
-        <span className="home-ticket-badge">{card.badgeLabel}</span>
-        <div className="home-ticket-thumb" aria-hidden="true" />
+    <article className={`home-ticket-card is-${card.groupKey}`} data-ticket-card={card.id}>
+      <div className="home-ticket-poster">
+        {card.posterUrl ? <img className="home-ticket-poster-image" src={card.posterUrl} alt="" /> : <div className="home-ticket-poster-fallback" />}
+        <span className="home-ticket-status-chip">{card.statusLabel}</span>
       </div>
 
-      <div className="home-ticket-card-copy">
-        <strong className="home-ticket-time">{card.timeLabel}</strong>
-        <h3 className="home-ticket-title">{card.title}</h3>
-        <p className="home-ticket-venue">{card.venueLabel}</p>
-      </div>
-
-      <div className="home-ticket-meta-grid">
-        <div className="home-ticket-meta-block">
-          <span>SEAT</span>
-          <strong>{card.seatLabel}</strong>
+      <div className="home-ticket-card-body">
+        <div className="home-ticket-card-copy">
+          <p className="home-ticket-time">{card.timeLabel}</p>
+          <h3 className="home-ticket-title">{card.title}</h3>
         </div>
-        <div className="home-ticket-meta-block">
-          <span>STATUS</span>
-          <strong>{card.statusLabel}</strong>
-        </div>
-      </div>
 
-      <Link className="home-ticket-action" to={`/shows/${encodeURIComponent(card.showId)}`}>
-        <TicketIcon className="home-ticket-action-icon" />
-        <span>{card.ticketLabel}</span>
-      </Link>
+        <div className="home-ticket-meta-grid">
+          <div className="home-ticket-meta-block">
+            <span>剧院</span>
+            <strong>{card.venueLabel}</strong>
+          </div>
+          <div className="home-ticket-meta-block">
+            <span>座位</span>
+            <strong>{card.seatLabel}</strong>
+          </div>
+          <div className="home-ticket-meta-block">
+            <span>状态</span>
+            <strong>{card.statusLabel}</strong>
+          </div>
+        </div>
+
+        {card.actionLabel ? (
+          <Link className="home-ticket-action" to={buildShowLinkTo(card.showId)}>
+            {card.actionLabel}
+          </Link>
+        ) : null}
+      </div>
     </article>
   );
 }
 
-export function HomePage() {
-  const { showStateById } = useAppShellContext();
-  const todayKey = getTodayKey();
-  const displayMonthKey = getCurrentMonthKey();
-  const [selectedDateState, setSelectedDateState] = useState(todayKey);
-  const [monthCalendars, setMonthCalendars] = useState<Record<string, CalendarResponse | null>>({});
-  const [changes, setChanges] = useState<ChangeItem[]>([]);
+export function HomeScene({
+  showStateById,
+  client,
+  todayKey: injectedTodayKey,
+  initialSelectedDate,
+  initialMonthCalendars = {},
+  initialChanges = [],
+  changesLinkTo = "/changes",
+  buildShowLinkTo = defaultBuildShowLinkTo,
+}: HomeSceneProps) {
+  const todayKey = injectedTodayKey ?? getTodayKey();
+  const [calendarMode, setCalendarMode] = useState<HomeCalendarMode>("week");
+  const [calendarDragProgress, setCalendarDragProgress] = useState(0);
+  const [isCalendarDragging, setIsCalendarDragging] = useState(false);
+  const [selectedDateState, setSelectedDateState] = useState(initialSelectedDate ?? todayKey);
+  const [monthCalendars, setMonthCalendars] = useState<Record<string, CalendarResponse | null>>(initialMonthCalendars);
+  const [changes, setChanges] = useState<ChangeItem[]>(initialChanges);
   const [error, setError] = useState("");
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [pickerMode, setPickerMode] = useState<HomeDatePickerMode>("solar");
+  const [pickerPreviewDateKey, setPickerPreviewDateKey] = useState(initialSelectedDate ?? todayKey);
+  const [solarPickerState, setSolarPickerState] = useState<SolarPickerState>(() => getSolarPickerState(initialSelectedDate ?? todayKey));
+  const [lunarPickerState, setLunarPickerState] = useState<LunarPickerState>(() => getLunarPickerState(initialSelectedDate ?? todayKey));
+  const scrollRegionRef = useRef<HTMLDivElement | null>(null);
+  const calendarDragSessionRef = useRef<CalendarDragSession | null>(null);
+  const suppressCalendarClickRef = useRef(false);
+  const calendarDragProgressRef = useRef(0);
 
-  const weekDates = useMemo(() => getWeekDateKeys(todayKey), [todayKey]);
-  const weekDateSet = useMemo(() => new Set(weekDates), [weekDates]);
-  const selectedDate = weekDateSet.has(selectedDateState) ? selectedDateState : todayKey;
-  const monthWindow = useMemo(() => getMonthWindowKeys(displayMonthKey), [displayMonthKey]);
+  const selectedDate = selectedDateState || todayKey;
+  const selectedMonthKey = getMonthKey(selectedDate);
+  const monthWindow = useMemo(() => getMonthWindowKeys(selectedMonthKey), [selectedMonthKey]);
+  const calendarGridDates = useMemo(() => buildCalendarGridDateKeys(selectedMonthKey), [selectedMonthKey]);
   const loading = monthWindow.some((month) => !(month in monthCalendars));
+
+  useEffect(() => {
+    if (!isDatePickerOpen) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsDatePickerOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isDatePickerOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -314,7 +807,7 @@ export function HomePage() {
     Promise.all(
       monthWindow.map(async (month) => {
         try {
-          const response = await api.getCalendar({ month });
+          const response = await client.getCalendar(month);
           return [month, response] as const;
         } catch {
           return [month, null] as const;
@@ -331,7 +824,7 @@ export function HomePage() {
       }));
 
       if (entries.some(([, response]) => !response)) {
-        setError("部分周视图数据加载失败，首页先展示当前拿到的内容。");
+        setError("部分首页日历数据加载失败，当前先展示已经拿到的内容。");
       } else {
         setError("");
       }
@@ -340,16 +833,16 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [monthWindow]);
+  }, [client, monthWindow]);
 
   useEffect(() => {
     let cancelled = false;
 
-    api
-      .getChanges("all", 8)
-      .then((response) => {
+    client
+      .getChanges()
+      .then((nextChanges) => {
         if (!cancelled) {
-          setChanges(response.changes);
+          setChanges(nextChanges);
         }
       })
       .catch(() => {
@@ -361,132 +854,504 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [client]);
 
-  const weekItems = useMemo(
-    () =>
-      buildPersonalCalendarListItems(monthCalendars, showStateById, weekDates[0], 8).filter((item) =>
-        weekDateSet.has(item.event.date),
-      ),
-    [monthCalendars, showStateById, weekDateSet, weekDates],
+  const windowStartDate = monthWindow[0] ? `${monthWindow[0]}-01` : todayKey;
+  const personalItems = useMemo(
+    () => buildPersonalCalendarListItems(monthCalendars, showStateById, windowStartDate, 120),
+    [monthCalendars, showStateById, windowStartDate],
   );
 
-  const boughtItems = useMemo(() => weekItems.filter((item) => item.status === "bought"), [weekItems]);
+  const boughtItems = useMemo(() => personalItems.filter((item) => item.status === "bought"), [personalItems]);
   const selectedBoughtItems = useMemo(
     () => boughtItems.filter((item) => item.event.date === selectedDate),
     [boughtItems, selectedDate],
   );
-  const selectedWatchCount = useMemo(
-    () => weekItems.filter((item) => item.status === "watch" && item.event.date === selectedDate).length,
-    [selectedDate, weekItems],
+  const selectedWatchItems = useMemo(
+    () => personalItems.filter((item) => item.status === "watch" && item.event.date === selectedDate),
+    [personalItems, selectedDate],
+  );
+  const boughtItemsByDate = useMemo(() => groupBoughtItemsByDate(boughtItems), [boughtItems]);
+
+  const calendarRows = useMemo(
+    () => buildCalendarRows(calendarGridDates, selectedMonthKey, selectedDate, todayKey, boughtItemsByDate),
+    [boughtItemsByDate, calendarGridDates, selectedDate, selectedMonthKey, todayKey],
+  );
+  const anchorRowIndex = useMemo(
+    () => Math.max(0, calendarRows.findIndex((row) => row.containsSelectedDate)),
+    [calendarRows],
   );
 
-  const boughtCountByDate = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const date of weekDates) {
-      counts.set(date, 0);
-    }
-    for (const item of boughtItems) {
-      counts.set(item.event.date, (counts.get(item.event.date) ?? 0) + 1);
-    }
-    return counts;
-  }, [boughtItems, weekDates]);
+  const calendarGridLayout = useMemo(() => {
+    const cellHeight =
+      CALENDAR_WEEK_CELL_HEIGHT +
+      (CALENDAR_MONTH_CELL_HEIGHT - CALENDAR_WEEK_CELL_HEIGHT) * calendarDragProgress;
+    const rowGap = CALENDAR_MONTH_ROW_GAP * calendarDragProgress;
+    const layouts: HomeCalendarRowLayout[] = [];
+    const reveals = calendarRows.map((_, rowIndex) =>
+      getRowRevealProgress(calendarDragProgress, Math.abs(rowIndex - anchorRowIndex)),
+    );
 
-  const weekDayModels = useMemo(
-    () => buildWeekDayModels(weekDates, displayMonthKey, selectedDate, todayKey, boughtCountByDate),
-    [boughtCountByDate, displayMonthKey, selectedDate, todayKey, weekDates],
-  );
+    let topCursor = 0;
+
+    for (let rowIndex = 0; rowIndex < calendarRows.length; rowIndex += 1) {
+      const isAnchor = rowIndex === anchorRowIndex;
+      const reveal = isAnchor ? 1 : reveals[rowIndex];
+      const height = isAnchor ? cellHeight : cellHeight * reveal;
+      const direction = rowIndex < anchorRowIndex ? -1 : rowIndex > anchorRowIndex ? 1 : 0;
+
+      layouts.push({
+        top: topCursor,
+        height,
+        reveal,
+        opacity: isAnchor ? 1 : reveal,
+        translateY: isAnchor ? 0 : direction * (1 - reveal) * CALENDAR_ROW_TRANSLATE,
+      });
+
+      topCursor += height;
+
+      if (rowIndex < calendarRows.length - 1) {
+        const nextReveal = rowIndex + 1 === anchorRowIndex ? 1 : reveals[rowIndex + 1];
+        topCursor += rowGap * Math.max(reveal, nextReveal);
+      }
+    }
+
+    return {
+      cellHeight,
+      height: topCursor,
+      layouts,
+    };
+  }, [anchorRowIndex, calendarDragProgress, calendarRows]);
+
+  const headerDate = useMemo(() => buildHeaderDateModel(selectedDate), [selectedDate]);
   const alertStrip = useMemo(() => buildAlertStripModel(changes), [changes]);
-  const ticketFolders = useMemo(
-    () => buildTicketFolderCards(selectedBoughtItems, todayKey),
-    [selectedBoughtItems, todayKey],
+  const ticketGroups = useMemo(
+    () => buildTicketGroups(selectedBoughtItems, selectedWatchItems),
+    [selectedBoughtItems, selectedWatchItems],
+  );
+  const scheduleCount = useMemo(
+    () => ticketGroups.reduce((count, group) => count + group.cards.length, 0),
+    [ticketGroups],
+  );
+  const solarYearOptions = useMemo(() => getSolarYearOptions(getDateValue(todayKey).getFullYear()), [todayKey]);
+  const lunarMonthOptions = useMemo(() => getLunarMonthOptions(lunarPickerState.year), [lunarPickerState.year]);
+  const lunarDayOptions = useMemo(
+    () => getLunarDayOptions(lunarPickerState.year, lunarPickerState.month, lunarPickerState.isLeap),
+    [lunarPickerState.isLeap, lunarPickerState.month, lunarPickerState.year],
+  );
+  const solarDayOptions = useMemo(
+    () =>
+      Array.from({ length: getDaysInMonth(solarPickerState.year, solarPickerState.month) }, (_, index) => index + 1),
+    [solarPickerState.month, solarPickerState.year],
+  );
+  const pickerPreviewLabel = useMemo(
+    () => buildPreviewDateLabel(pickerPreviewDateKey, pickerMode),
+    [pickerMode, pickerPreviewDateKey],
   );
 
-  const selectDate = (date: string) => {
+  const setCalendarProgress = (nextProgress: number) => {
+    calendarDragProgressRef.current = nextProgress;
+    setCalendarDragProgress(nextProgress);
+  };
+
+  const syncPickerFromDate = (dateKey: string, mode: HomeDatePickerMode = pickerMode) => {
+    setPickerPreviewDateKey(dateKey);
+    setSolarPickerState(getSolarPickerState(dateKey));
+    setLunarPickerState(getLunarPickerState(dateKey));
+    setPickerMode(mode);
+  };
+
+  const openDatePicker = () => {
+    syncPickerFromDate(selectedDate, pickerMode);
+    setIsDatePickerOpen(true);
+  };
+
+  const closeDatePicker = () => {
+    setIsDatePickerOpen(false);
+  };
+
+  const commitDateSelection = (date: string) => {
     startTransition(() => {
       setSelectedDateState(date);
     });
   };
 
+  const selectDate = (date: string) => {
+    commitDateSelection(date);
+  };
+
+  const confirmDatePicker = () => {
+    commitDateSelection(pickerPreviewDateKey);
+    setIsDatePickerOpen(false);
+  };
+
+  const updateSolarPicker = (nextState: SolarPickerState) => {
+    const nextDateKey = getSolarDateKeyFromSolarState(nextState);
+    setSolarPickerState(nextState);
+    setPickerPreviewDateKey(nextDateKey);
+  };
+
+  const updateLunarPicker = (nextState: LunarPickerState) => {
+    const nextDateKey = getSolarDateKeyFromLunarDate(nextState);
+    setLunarPickerState(nextState);
+    if (nextDateKey) {
+      setPickerPreviewDateKey(nextDateKey);
+      setSolarPickerState(getSolarPickerState(nextDateKey));
+    }
+  };
+
+  const handleSolarYearChange = (value: number) => {
+    const nextDay = clampDay(solarPickerState.day, getDaysInMonth(value, solarPickerState.month));
+    updateSolarPicker({ year: value, month: solarPickerState.month, day: nextDay });
+  };
+
+  const handleSolarMonthChange = (value: number) => {
+    const nextDay = clampDay(solarPickerState.day, getDaysInMonth(solarPickerState.year, value));
+    updateSolarPicker({ year: solarPickerState.year, month: value, day: nextDay });
+  };
+
+  const handleSolarDayChange = (value: number) => {
+    updateSolarPicker({ ...solarPickerState, day: value });
+  };
+
+  const handleLunarYearChange = (value: number) => {
+    const monthOptions = getLunarMonthOptions(value);
+    const matchedMonth =
+      monthOptions.find(
+        (option) => option.month === lunarPickerState.month && option.isLeap === lunarPickerState.isLeap,
+      ) ?? monthOptions[0];
+
+    if (!matchedMonth) {
+      return;
+    }
+
+    const dayOptions = getLunarDayOptions(value, matchedMonth.month, matchedMonth.isLeap);
+    const nextDay = clampDay(lunarPickerState.day, dayOptions.length || 1);
+    updateLunarPicker({
+      year: value,
+      month: matchedMonth.month,
+      day: nextDay,
+      isLeap: matchedMonth.isLeap,
+    });
+  };
+
+  const handleLunarMonthChange = (value: LunarMonthOption) => {
+    const dayOptions = getLunarDayOptions(lunarPickerState.year, value.month, value.isLeap);
+    const nextDay = clampDay(lunarPickerState.day, dayOptions.length || 1);
+    updateLunarPicker({
+      year: lunarPickerState.year,
+      month: value.month,
+      day: nextDay,
+      isLeap: value.isLeap,
+    });
+  };
+
+  const handleLunarDayChange = (value: number) => {
+    updateLunarPicker({ ...lunarPickerState, day: value });
+  };
+
+  const handlePickerModeChange = (mode: HomeDatePickerMode) => {
+    if (mode === pickerMode) {
+      return;
+    }
+
+    syncPickerFromDate(pickerPreviewDateKey, mode);
+  };
+
+  const setMode = (mode: HomeCalendarMode) => {
+    calendarDragSessionRef.current = null;
+    setIsCalendarDragging(false);
+    setCalendarProgress(mode === "month" ? 1 : 0);
+
+    if (scrollRegionRef.current) {
+      scrollRegionRef.current.scrollTop = 0;
+    }
+
+    startTransition(() => {
+      setCalendarMode(mode);
+    });
+  };
+
+  const toggleMode = () => {
+    setMode(calendarMode === "week" ? "month" : "week");
+  };
+
+  const handleCalendarPointerDown: PointerEventHandler<HTMLDivElement> = (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) {
+      return;
+    }
+
+    calendarDragSessionRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startProgress: calendarDragProgressRef.current,
+      startTime: performance.now(),
+      hasDragged: false,
+    };
+  };
+
+  const handleCalendarPointerMove: PointerEventHandler<HTMLDivElement> = (event) => {
+    const session = calendarDragSessionRef.current;
+
+    if (!session || session.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const deltaY = event.clientY - session.startY;
+
+    if (!session.hasDragged && Math.abs(deltaY) > CALENDAR_DRAG_THRESHOLD) {
+      session.hasDragged = true;
+      setIsCalendarDragging(true);
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+
+    if (!session.hasDragged) {
+      return;
+    }
+
+    const nextProgress = Math.max(0, Math.min(1, session.startProgress + deltaY / CALENDAR_DRAG_DISTANCE));
+    setCalendarProgress(nextProgress);
+  };
+
+  const commitCalendarDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const session = calendarDragSessionRef.current;
+
+    if (!session || session.pointerId !== event.pointerId) {
+      return;
+    }
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+
+    calendarDragSessionRef.current = null;
+
+    if (!session.hasDragged) {
+      setIsCalendarDragging(false);
+      return;
+    }
+
+    suppressCalendarClickRef.current = true;
+    setTimeout(() => {
+      suppressCalendarClickRef.current = false;
+    }, 0);
+
+    const deltaY = event.clientY - session.startY;
+    const elapsed = Math.max(performance.now() - session.startTime, 1);
+    const velocity = deltaY / elapsed;
+    const currentProgress = calendarDragProgressRef.current;
+
+    let nextMode: HomeCalendarMode;
+    if (Math.abs(velocity) >= CALENDAR_FLICK_VELOCITY) {
+      nextMode = velocity > 0 ? "month" : "week";
+    } else {
+      nextMode = currentProgress >= CALENDAR_SNAP_THRESHOLD ? "month" : "week";
+    }
+
+    setIsCalendarDragging(false);
+    setMode(nextMode);
+  };
+
+  const handleCalendarPointerUp: PointerEventHandler<HTMLDivElement> = (event) => {
+    commitCalendarDrag(event);
+  };
+
+  const handleCalendarPointerCancel: PointerEventHandler<HTMLDivElement> = (event) => {
+    commitCalendarDrag(event);
+  };
+
+  const handleCalendarClickCapture: MouseEventHandler<HTMLDivElement> = (event) => {
+    if (!suppressCalendarClickRef.current) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    suppressCalendarClickRef.current = false;
+  };
+
+  const calendarMotionStyle = {
+    "--calendar-progress": String(calendarDragProgress),
+  } as CSSProperties;
+
   return (
     <section className="page home-week-page">
-      <section className="home-week-shell">
+      <section
+        className="home-week-shell"
+        data-calendar-mode={calendarMode}
+        data-calendar-dragging={isCalendarDragging ? "true" : "false"}
+        style={calendarMotionStyle}
+      >
         <header className="home-week-header">
-          <div className="home-week-date-block" aria-label="今天日期">
-            <strong className="home-week-date-day">{formatHeaderDay(todayKey)}</strong>
+          <button
+            type="button"
+            className="home-week-date-block"
+            aria-label={`${headerDate.fullLabel}${headerDate.lunarLabel ? `，${headerDate.lunarLabel}` : ""}`}
+            onClick={openDatePicker}
+          >
+            <strong className="home-week-date-day">{headerDate.dayLabel}</strong>
             <div className="home-week-date-copy">
-              <span className="home-week-date-month">{formatHeaderMonth(todayKey)}</span>
-              <span className="home-week-date-year">{formatHeaderYear(todayKey)}</span>
+              <span className="home-week-date-month">{headerDate.monthLabel}</span>
+              <span className="home-week-date-year">{headerDate.yearLabel} · {headerDate.weekdayLabel}</span>
             </div>
-          </div>
+          </button>
 
           <div className="home-week-header-actions">
-            <Link className="home-header-icon-button" to="/changes" aria-label="消息提醒">
-              <BellIcon className="home-header-icon" />
-              {changes.length ? <span className="home-header-icon-badge" aria-hidden="true" /> : null}
-            </Link>
-            <button type="button" className="home-header-avatar" aria-label="个人头像">
-              <AvatarIcon className="home-header-icon" />
-            </button>
+            <AvatarEntry
+              to="/follow"
+              ariaLabel="打开个人中心"
+              hasUnread={changes.length > 0}
+              className="home-header-avatar-entry"
+            />
           </div>
         </header>
 
-        <section className="home-view-mode-panel" aria-label="主页模式">
-          <p className="home-view-mode-label">VIEW MODE</p>
-          <div className="home-view-mode-row">
-            <HomeViewModeButton label="周视图" icon={WeekModeIcon} active />
-            <HomeViewModeButton label="月视图" icon={MonthModeIcon} />
-            <HomeViewModeButton label="年视图" icon={YearModeIcon} />
-          </div>
-        </section>
-
-        <section className="home-week-strip" aria-label="本周七天">
-          {weekDayModels.map((day) => (
-            <HomeWeekDayButton key={day.date} day={day} onSelect={selectDate} />
-          ))}
-        </section>
-
-        <section className={`home-alert-strip ${alertStrip.isPlaceholder ? "is-placeholder" : ""}`} aria-label="突发消息提醒">
-          <div className="home-alert-strip-icon">i</div>
-          <div className="home-alert-strip-copy">
-            <span className="home-alert-strip-label">{alertStrip.label}</span>
-            <p>{alertStrip.message}</p>
-          </div>
-          <Link className="home-alert-strip-link" to="/changes">
-            查看
-          </Link>
-        </section>
-
-        <section className="home-ticket-section" aria-label="单日电子票夹">
-          <div className="home-ticket-section-head">
-            <div>
-              <h2 className="home-ticket-section-title">单日电子票夹</h2>
-              <p className="home-ticket-section-date">{formatFullDate(selectedDate)}</p>
-            </div>
-            <span className="home-ticket-section-count">
-              {ticketFolders.length ? `${ticketFolders.length} 张已买票` : "暂无已买票"}
-            </span>
-          </div>
-
-          {loading ? (
-            <p className="loading-copy">正在同步这一周的票夹数据...</p>
-          ) : ticketFolders.length ? (
-            <div className="home-ticket-list">
-              {ticketFolders.map((card) => (
-                <HomeTicketFolderCard key={card.id} card={card} />
+        <div
+          className="home-calendar-drag-shell"
+          onPointerDown={handleCalendarPointerDown}
+          onPointerMove={handleCalendarPointerMove}
+          onPointerUp={handleCalendarPointerUp}
+          onPointerCancel={handleCalendarPointerCancel}
+          onClickCapture={handleCalendarClickCapture}
+        >
+          <section className="home-calendar-stage" aria-label="首页日历视图">
+            <div className="home-calendar-weekdays" aria-label="星期表头">
+              {CHINESE_WEEKDAY_LABELS.map((label) => (
+                <span key={label}>{label}</span>
               ))}
             </div>
-          ) : (
-            <div className="home-ticket-empty" data-ticket-empty="true">
-              <strong>这一天还没有已买电子票夹</strong>
-              <p>1.2 首页的周视图只显示已买票夹，不会自动跳到最近有票的日期。</p>
-              {selectedWatchCount ? <p>这一天有 {selectedWatchCount} 个想看未买场次，它们会留到 1.3 的月视图 / 年视图处理。</p> : null}
+
+            <div className="home-calendar-grid-shell" style={{ height: `${calendarGridLayout.height}px` }}>
+              {calendarRows.map((row, rowIndex) => {
+                const layout = calendarGridLayout.layouts[rowIndex];
+
+                return (
+                  <div
+                    key={row.id}
+                    className={`home-calendar-row ${row.containsSelectedDate ? "is-anchor" : ""}`}
+                    style={
+                      {
+                        top: `${layout.top}px`,
+                        height: `${layout.height}px`,
+                        opacity: layout.opacity,
+                        transform: `translateY(${layout.translateY}px)`,
+                        "--calendar-row-reveal": String(layout.reveal),
+                      } as CSSProperties
+                    }
+                    data-row-anchor={row.containsSelectedDate ? "true" : "false"}
+                  >
+                    {row.cells.map((cell) => (
+                      <HomeCalendarDayButton key={cell.date} cell={cell} onSelect={selectDate} />
+                    ))}
+                  </div>
+                );
+              })}
             </div>
-          )}
-        </section>
+          </section>
+
+          <div className="home-calendar-divider">
+            <span className="home-calendar-divider-line" aria-hidden="true" />
+            <button
+              type="button"
+              className="home-calendar-handle"
+              onClick={toggleMode}
+              aria-label={calendarMode === "week" ? "展开月视图" : "收起到周视图"}
+              data-calendar-handle={calendarMode}
+            >
+              <span />
+              <span />
+            </button>
+            <span className="home-calendar-divider-line" aria-hidden="true" />
+          </div>
+        </div>
+
+        <div ref={scrollRegionRef} className="home-scroll-region">
+          <section className={`home-alert-strip ${alertStrip.isPlaceholder ? "is-placeholder" : ""}`} aria-label="突发消息提醒">
+            <div className="home-alert-strip-icon">!</div>
+            <div className="home-alert-strip-copy">
+              <span className="home-alert-strip-label">{alertStrip.label}</span>
+              <p>{alertStrip.message}</p>
+            </div>
+            <Link className="home-alert-strip-link" to={changesLinkTo}>
+              查看详情
+            </Link>
+          </section>
+
+          <section className="home-ticket-section" aria-label="所选日期安排">
+            <div className="home-ticket-summary">
+              <div>
+                <p className="home-ticket-summary-label">所选日期</p>
+                <p className="home-ticket-summary-date">{headerDate.fullLabel}</p>
+              </div>
+              <span className="home-ticket-summary-count">{scheduleCount ? `${scheduleCount} 场安排` : "暂无安排"}</span>
+            </div>
+
+            {loading ? (
+              <p className="loading-copy">正在同步当前日期附近的首页排期数据...</p>
+            ) : ticketGroups.length ? (
+              <div className="home-ticket-groups">
+                {ticketGroups.map((group) => (
+                  <section key={group.key} className="home-ticket-group" data-ticket-group={group.key}>
+                    <div className="home-ticket-group-head">
+                      <h2 className="home-ticket-group-title">{group.title}</h2>
+                      <span className="home-ticket-group-count">{group.countLabel}</span>
+                    </div>
+
+                    <div className="home-ticket-list">
+                      {group.cards.map((card) => (
+                        <HomeTicketCard key={card.id} card={card} buildShowLinkTo={buildShowLinkTo} />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <p className="home-ticket-compact-empty" data-ticket-empty="true">
+                这一天还没有已买或想看场次。
+              </p>
+            )}
+          </section>
+        </div>
       </section>
+
+      <HomeDatePickerSheet
+        isOpen={isDatePickerOpen}
+        mode={pickerMode}
+        previewLabel={pickerPreviewLabel}
+        solarYearOptions={solarYearOptions}
+        solarState={solarPickerState}
+        solarDayOptions={solarDayOptions}
+        lunarMonthOptions={lunarMonthOptions}
+        lunarDayOptions={lunarDayOptions}
+        lunarState={lunarPickerState}
+        onClose={closeDatePicker}
+        onConfirm={confirmDatePicker}
+        onModeChange={handlePickerModeChange}
+        onSolarYearChange={handleSolarYearChange}
+        onSolarMonthChange={handleSolarMonthChange}
+        onSolarDayChange={handleSolarDayChange}
+        onLunarYearChange={handleLunarYearChange}
+        onLunarMonthChange={handleLunarMonthChange}
+        onLunarDayChange={handleLunarDayChange}
+      />
 
       {error ? <p className="inline-error">{error}</p> : null}
     </section>
   );
+}
+
+export function HomePage() {
+  const { showStateById } = useAppShellContext();
+  const client = useMemo<HomeDataClient>(
+    () => ({
+      getCalendar: (month) => api.getCalendar({ month }),
+      getChanges: async () => {
+        const response = await api.getChanges("all", 8);
+        return response.changes;
+      },
+    }),
+    [],
+  );
+
+  return <HomeScene showStateById={showStateById} client={client} />;
 }

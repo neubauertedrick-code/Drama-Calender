@@ -6,8 +6,9 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from ingestion.common import summarize_prices, summarize_ticket_offer_status
 from ingestion.pipeline import run_pipeline
-from ..models import Change, Event, PriceSnapshot, Show, Signal, Source, SyncRun
+from ..models import Change, Event, PriceSnapshot, Show, Signal, Source, SyncRun, TicketingOffer
 
 
 def _parse_iso_datetime(value: str | None) -> datetime | None:
@@ -26,20 +27,28 @@ def _extract_price_range(value: str) -> tuple[int | None, int | None]:
 def _build_previous_ticketing_state_by_event(db: Session) -> dict[str, dict[str, Any]]:
     rows = (
         db.query(PriceSnapshot)
-        .filter(PriceSnapshot.platform == "official")
-        .order_by(PriceSnapshot.event_id.asc(), PriceSnapshot.captured_at.desc(), PriceSnapshot.id.desc())
+        .order_by(PriceSnapshot.event_id.asc(), PriceSnapshot.platform.asc(), PriceSnapshot.captured_at.desc(), PriceSnapshot.id.desc())
         .all()
     )
-    previous_state_by_event: dict[str, dict[str, Any]] = {}
+    latest_by_event_platform: dict[tuple[str, str], PriceSnapshot] = {}
     for row in rows:
-        if row.event_id in previous_state_by_event:
+        key = (row.event_id, row.platform)
+        if key in latest_by_event_platform:
             continue
-        previous_state_by_event[row.event_id] = {
-            "event_id": row.event_id,
-            "price_summary": row.price_summary or "",
-            "status": row.status or "",
-            "captured_at": row.captured_at.isoformat() if row.captured_at else "",
-            "raw_payload": dict(row.raw_payload or {}),
+        latest_by_event_platform[key] = row
+
+    grouped_rows: dict[str, list[PriceSnapshot]] = {}
+    for (event_id, _platform), row in latest_by_event_platform.items():
+        grouped_rows.setdefault(event_id, []).append(row)
+
+    previous_state_by_event: dict[str, dict[str, Any]] = {}
+    for event_id, event_rows in grouped_rows.items():
+        previous_state_by_event[event_id] = {
+            "event_id": event_id,
+            "price_summary": summarize_prices([row.price_summary or "" for row in event_rows]),
+            "status": summarize_ticket_offer_status([{"status": row.status or ""} for row in event_rows]),
+            "captured_at": max((row.captured_at for row in event_rows if row.captured_at), default=None),
+            "raw_payload": {"platforms": [row.platform for row in event_rows]},
         }
     return previous_state_by_event
 
@@ -102,20 +111,35 @@ def _replace_snapshot_tables(db: Session, payload: dict[str, Any], *, snapshot_c
     db.query(Change).delete()
     db.query(Show).delete()
     db.query(Source).delete()
+    db.query(TicketingOffer).delete()
     db.commit()
 
     for source in payload["sources"]:
-        db.add(Source(key=source["key"], label=source["label"], raw_payload=source))
+        db.add(
+            Source(
+                key=source["key"],
+                label=source["label"],
+                connector_kind=source.get("kind") or "",
+                city=source.get("city") or "",
+                raw_payload=source,
+            )
+        )
 
     for show in payload["shows"]:
         db.add(
             Show(
                 id=show["id"],
                 source_key=show["source_key"],
+                connector_key=show.get("connector_key") or "",
+                connector_kind=show.get("connector_kind") or "",
                 title=show["title"],
                 short_title=show["short_title"],
                 genre=show["genre"],
+                category=show.get("category") or show.get("genre") or "",
                 source=show["source"],
+                city=show.get("city") or "",
+                district=show.get("district") or "",
+                venue_name=show.get("venue_name") or "",
                 poster_url=show.get("poster_url") or "",
                 detail_url=show.get("detail_url") or "",
                 booking_url=show.get("booking_url") or "",
@@ -143,10 +167,16 @@ def _replace_snapshot_tables(db: Session, payload: dict[str, Any], *, snapshot_c
                 id=event["id"],
                 show_id=event["show_id"],
                 source_key=event["source_key"],
+                connector_key=event.get("connector_key") or "",
+                connector_kind=event.get("connector_kind") or "",
                 title=event["title"],
                 genre=event["genre"],
+                category=event.get("category") or event.get("genre") or "",
                 source=event["source"],
+                city=event.get("city") or "",
+                district=event.get("district") or "",
                 venue=event.get("venue") or "",
+                venue_name=event.get("venue_name") or event.get("venue") or "",
                 event_date=datetime.fromisoformat(event["date"]).date(),
                 event_time=event.get("time"),
                 starts_at=_parse_iso_datetime(event.get("starts_at")),
@@ -167,21 +197,6 @@ def _replace_snapshot_tables(db: Session, payload: dict[str, Any], *, snapshot_c
             )
         )
 
-        price_min, price_max = _extract_price_range(event.get("price") or "")
-        db.add(
-            PriceSnapshot(
-                show_id=event["show_id"],
-                event_id=event["id"],
-                platform="official",
-                price_summary=event.get("price") or "",
-                price_min=price_min,
-                price_max=price_max,
-                status=event.get("status") or "",
-                captured_at=snapshot_captured_at,
-                raw_payload=event,
-            )
-        )
-
     for change in payload["changes"]:
         db.add(
             Change(
@@ -197,6 +212,45 @@ def _replace_snapshot_tables(db: Session, payload: dict[str, Any], *, snapshot_c
                 summary=change.get("summary") or "",
                 detected_at=_parse_iso_datetime(change["detected_at"]) or datetime.now().astimezone(),
                 raw_payload=change,
+            )
+        )
+
+    for offer in payload.get("ticketing_offers", []):
+        price_min = offer.get("price_min")
+        price_max = offer.get("price_max")
+        if price_min is None and price_max is None:
+            price_min, price_max = _extract_price_range(offer.get("price_summary") or "")
+        db.add(
+            TicketingOffer(
+                id=offer["id"],
+                show_id=offer["show_id"],
+                event_id=offer["event_id"],
+                source_key=offer.get("source_key") or "",
+                connector_key=offer.get("connector_key") or "",
+                connector_kind=offer.get("connector_kind") or "",
+                platform_key=offer.get("platform_key") or "",
+                platform_name=offer.get("platform_name") or "",
+                booking_url=offer.get("booking_url") or "",
+                seat_map_url=offer.get("seat_map_url") or "",
+                price_summary=offer.get("price_summary") or "",
+                price_min=price_min,
+                price_max=price_max,
+                status=offer.get("status") or "",
+                captured_at=_parse_iso_datetime(offer.get("captured_at")) or snapshot_captured_at,
+                raw_payload=offer,
+            )
+        )
+        db.add(
+            PriceSnapshot(
+                show_id=offer["show_id"],
+                event_id=offer["event_id"],
+                platform=offer.get("platform_name") or offer.get("platform_key") or "unknown",
+                price_summary=offer.get("price_summary") or "",
+                price_min=price_min,
+                price_max=price_max,
+                status=offer.get("status") or "",
+                captured_at=snapshot_captured_at,
+                raw_payload=offer,
             )
         )
 

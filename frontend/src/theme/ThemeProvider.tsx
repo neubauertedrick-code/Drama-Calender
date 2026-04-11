@@ -25,6 +25,28 @@ export function ThemeProvider({ children }: Props) {
     Object.entries(currentTheme.tokens).forEach(([tokenName, tokenValue]) => {
       root.style.setProperty(toCssVariableName(tokenName), tokenValue);
     });
+    const semanticAliases: Record<string, string> = {
+      "--bg-canvas": currentTheme.tokens.bgBase,
+      "--bg-shell": currentTheme.tokens.surfacePrimary,
+      "--surface": currentTheme.tokens.surfacePrimary,
+      "--surface-strong": currentTheme.tokens.surfaceSecondary,
+      "--surface-muted": currentTheme.tokens.surfaceElevated,
+      "--surface-elevated": currentTheme.tokens.surfaceElevated,
+      "--surface-accent": currentTheme.tokens.accentSoft,
+      "--text-primary": currentTheme.tokens.textMain,
+      "--accent": currentTheme.tokens.accentStrong,
+      "--accent-warm": currentTheme.tokens.accentGold,
+      "--accent-warm-soft": `color-mix(in srgb, ${currentTheme.tokens.accentGold} 18%, transparent)`,
+      "--border": currentTheme.tokens.borderSoft,
+      "--shadow-shell": currentTheme.tokens.shadowPanel,
+      "--font-family-display": currentTheme.tokens.fontDisplay,
+      "--font-family-body": currentTheme.tokens.fontBody,
+      "--font-family-label": currentTheme.tokens.fontLabel,
+    };
+    Object.entries(semanticAliases).forEach(([tokenName, tokenValue]) => {
+      root.style.setProperty(tokenName, tokenValue);
+    });
+    root.style.colorScheme = currentTheme.id === "matinee-romance" ? "light" : "dark";
     savePreferredTheme(currentTheme.id);
   }, [currentTheme]);
 

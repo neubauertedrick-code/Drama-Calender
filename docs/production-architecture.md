@@ -1,11 +1,18 @@
-# Beijing Theatre Planner 生产架构
+# Drama-Calender 生产架构
 
-## 当前正式拓扑
+## 1. 架构目标
 
-当前仓库的正式上线主线已经固定为：
+当前生产架构服务的是一个个人观演工具，不是高并发内容平台。因此目标非常明确：
+
+- 前端稳定可访问
+- API 只负责读写和查询
+- 同步任务独立运行
+- 数据模型保留主场次与平台票务的分层
+
+## 2. 正式链路
 
 ```text
-Vercel (React + Vite + PWA)
+Vercel (frontend PWA)
     ->
 Render (FastAPI API)
     ->
@@ -14,158 +21,104 @@ Neon Postgres
 GitHub Actions sync-production.yml
 ```
 
-这里的关键点不是“多了几个平台”，而是把职责彻底拆清：
+## 3. 模块职责
 
-- Vercel 只负责前端静态资源和 PWA 交付
-- Render 只负责 API，不承担浏览器抓取任务
-- Neon 作为唯一生产数据库
-- GitHub Actions 定时运行 `python -m ingestion.run_sync`，直接写生产库
+### `frontend/`
 
-## 已退役链路
+- React + Vite + TypeScript + PWA
+- 承担首页、找场次、票夹、个人中心、变化页和详情页
+- 只消费 API，不负责抓取和同步
 
-以下内容现在都不再属于正式生产路径：
+### `backend/`
 
-- `GitHub Pages`
-- `output/` 作为线上交付物
-- `scripts/update_theatre_calendar.py` 作为正式部署入口
-- `.github/workflows/deploy-pages.yml`
+- FastAPI + SQLAlchemy
+- 承担查询接口、同步触发接口和实验性 assistant 接口
+- 不直接承担浏览器抓取任务
 
-`scripts/` 和 `output/` 仍可留在仓库里做历史参考，但不再决定线上版本。
+### `ingestion/`
 
-## 为什么这样拆
+- connector 注册
+- 数据抓取
+- 主场次归并
+- 变化计算
+- 票务快照与来源动态聚合
 
-这套结构的核心好处是稳定：
+### GitHub Actions
 
-- 前端部署和数据同步解耦，不会因为一次抓取失败把前端卡死
-- Render API 不需要安装 Playwright 浏览器，成本和运行风险更低
-- 同步任务直接写 Neon，比“前端调 API 再触发同步”更可靠
-- 前端切换主题或页面交互时只读 API，不碰同步链路
+- 定时执行 `python -m ingestion.run_sync`
+- 将最新数据写入生产数据库
+- 与前端部署解耦
 
-这也是当前最适合做成“稳定可运行 app 底座”的方式。
+## 4. 当前数据库实体
 
-## 组件职责
+- `sources`
+  来源定义与元数据
+- `shows`
+  剧目聚合视图
+- `events`
+  场次主表
+- `changes`
+  决策相关变化记录
+- `signals`
+  来源动态信号
+- `ticketing_offers`
+  平台级票务视图
+- `price_snapshots`
+  价格与状态时间序列
+- `sync_runs`
+  同步历史与元信息
 
-### 前端：Vercel
+## 5. 当前连接器基线
 
-- 工作目录：`frontend/`
-- 运行时：Node `24.x`
-- 交付形态：React + Vite + PWA
-- 主要职责：
-  - 决策驾驶舱首页
-  - 想看页
-  - 变化页
-  - 单剧详情页
-  - 主题切换与皮肤视觉层
+已进入主线：
 
-前端不负责：
+- `ncpa_official`
+- `bjry_official`
+- `tqpac_official`
 
-- 抓取数据源
-- 直接写数据库
-- 承担同步调度
+规划中的下一批目标在 [`ingestion/source_targets.py`](../ingestion/source_targets.py)：
 
-### API：Render
+- `damai_platform`
+- `maoyan_platform`
+- 更广范围的官方场馆来源
 
-- 启动命令：
+## 6. 环境变量
 
-```bash
-uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
+### 后端
+
+```env
+DATABASE_URL=postgresql+psycopg://...
+FRONTEND_ORIGINS_RAW=https://<your-vercel-domain>
+SYNC_TRIGGER_TOKEN=<random-secret>
+API_TITLE=北京演出日历 / Beijing Performance Calendar API
+SYNC_INTERVAL_HOURS=4
 ```
-
-- 健康检查：`/api/health`
-- 工作目录：仓库根目录
-- 运行时：Python `3.13.x`
-- 主要职责：
-  - 暴露 `/api/meta`
-  - 暴露 `/api/calendar`
-  - 暴露 `/api/shows`
-  - 暴露 `/api/changes`
-  - 暴露 `/api/signals`
-  - 读取数据库并服务前端
-
-Render API 不负责：
-
-- 安装浏览器执行 Playwright 抓取
-- 作为主同步调度器
-
-### 数据库：Neon
-
-- 数据库类型：Postgres
-- 连接方式：`postgresql+psycopg://...`
-- 主要职责：
-  - 存储 `sync_runs`
-  - 存储 `shows`
-  - 存储 `events`
-  - 存储 `changes`
-  - 存储 `signals`
-  - 存储 `price_snapshots`
-
-本地开发仍然保留 SQLite 默认值，不改变日常开发体验。
-
-### 同步：GitHub Actions
-
-- 工作流文件：`.github/workflows/sync-production.yml`
-- 触发方式：
-  - 每 4 小时定时运行
-  - `workflow_dispatch` 手动触发
-- 运行内容：
-  - 安装 Python 依赖
-  - 安装 Playwright Chromium
-  - 执行 `python -m ingestion.run_sync`
-- 写入目标：Neon 生产库
-
-## 环境变量分工
 
 ### 前端
 
-- `VITE_API_BASE_URL=https://<render-api-domain>`
-
-### Render API
-
-- `DATABASE_URL=postgresql+psycopg://...`
-- `FRONTEND_ORIGINS_RAW=https://<vercel-domain>`
-- `SYNC_TRIGGER_TOKEN=<random-secret>`
-- `API_TITLE=Beijing Theatre Planner API`
-- `SYNC_INTERVAL_HOURS=4`
+```env
+VITE_API_BASE_URL=https://<your-render-domain>
+```
 
 ### GitHub Actions Secrets
 
-- `PROD_DATABASE_URL`
-- `PROD_SYNC_TRIGGER_TOKEN`
-  - 仅在你后续仍想从外部调用 `POST /api/sync/run` 时才需要
+```env
+PROD_DATABASE_URL=postgresql+psycopg://...
+```
 
-## 自动部署与自动同步
+## 7. 运行约束
 
-当前闭环分两条线：
+- 生产同步优先走 GitHub Actions，不依赖本地机器常驻
+- Render 只跑 API，不跑 Playwright 常驻任务
+- 前端部署失败不应影响数据库中的既有数据
+- 某个来源抓取失败，也不应阻塞整个主场次浏览
 
-### 代码质量线
+## 8. 当前架构判断
 
-- 工作流：`.github/workflows/ci.yml`
-- 负责：
-  - 前端 `typecheck`
-  - 前端 `lint`
-  - 前端 `build`
-  - 后端 Python compile
-  - FastAPI smoke test
+这套架构已经足够支撑 `v1.5`：
 
-### 生产数据线
+- 页面数量已经从单页工具扩展到完整日常工作流
+- 数据模型已经不再是简单 payload 存档
+- 同步、查询、部署三条线已经分开
 
-- 工作流：`.github/workflows/sync-production.yml`
-- 负责：
-  - 定时写生产库
-  - 手动补跑生产同步
-
-这两条线分开之后，CI 不再和生产数据同步混在一起。
-
-## 运行稳定性的关键约束
-
-- Node 固定到 `24.x`
-- Python 固定到 `3.13.x`
-- 前端生产域名必须进入 Render CORS 白名单
-- 主题切换只影响视觉，不影响 API 请求和页面结构
-- service worker 更新后不能把旧缓存长期钉死
-
-## 运维约定
-
-- `POST /api/sync/run` 保留为手动运维入口，但不是生产主同步路径
-- 真正稳定的生产同步路径是 GitHub Actions 直接写 Neon
-- 如果未来要做桌面 App，优先复用当前 PWA，再考虑 Tauri 壳
+下一阶段不该推翻这套结构，而是继续在它上面扩 connector、扩票务能力、扩版本管理流程。

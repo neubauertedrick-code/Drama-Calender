@@ -8,7 +8,7 @@ export function ThemePicker() {
     <section className="theme-picker" aria-label="界面皮肤">
       <div className="theme-picker-copy">
         <p className="eyebrow">界面皮肤</p>
-        <h2>按你的观演情绪切一套舞台氛围</h2>
+        <h2>换一套皮肤，保持同样高效</h2>
       </div>
       <div className="theme-chip-row">
         {availableThemes.map((theme) => (

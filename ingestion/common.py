@@ -6,26 +6,29 @@ import json
 import re
 import subprocess
 from collections import defaultdict
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from typing import Any, TypedDict
 from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
-APP_TITLE = "Beijing Theatre Planner"
-APP_DESCRIPTION = "面向北京音乐剧和话剧爱好者的手机端购票决策台，帮你在月历里发现剧目、标记想看，并快速看到排期与票务变化。"
+APP_TITLE = "北京演出日历 / Beijing Performance Calendar"
+APP_DESCRIPTION = "替你收拢北京的演出、票价和变化，默认简洁高效，不过度催促。"
 NOTES = [
-    "数据来自国家大剧院、北京人艺等官方公开页面、公开接口与官方动态入口。",
-    "票务状态、票价与临时加场可能随官方页面变化，请以下方链接为准。",
-    "官方动态与信号为系统自动抓取和摘要结果，存在延迟或匹配不准确的可能。",
+    "优先整合最省时间的官方场次、票务入口和高价值情报信号，后续持续扩展来源。",
+    "主场次、平台票务、补充信号和人工观察项分层展示，不把所有噪音都推到首页。",
+    "系统帮助你继续观察，不制造 FOMO；票务状态与临时变化请以下方链接和实时页面为准。",
 ]
 SOURCE_OPTIONS = [
-    {"key": "all", "label": "全部"},
-    {"key": "ncpa", "label": "国家大剧院"},
-    {"key": "bjry", "label": "北京人艺"},
+    {"key": "all", "label": "全部来源"},
 ]
 CHANGE_HISTORY_LIMIT = 180
+
+BEIJING_CITY = "北京"
+
+CONNECTOR_KIND_VENUE = "venue_connector"
+CONNECTOR_KIND_PLATFORM = "platform_connector"
 
 SOURCE_TYPE_OFFICIAL_OPEN = "official_open"
 SOURCE_TYPE_OFFICIAL_CLOSED = "official_closed"
@@ -34,6 +37,44 @@ SOURCE_TYPE_SOCIAL_SIGNAL = "social_signal"
 
 SIGNAL_MATCH_STATUS_MATCHED = "matched"
 SIGNAL_MATCH_STATUS_UNMATCHED = "unmatched"
+
+BEIJING_DISTRICT_RULES = (
+    ("国家大剧院", "西城区"),
+    ("天桥艺术中心", "西城区"),
+    ("首都剧场", "东城区"),
+    ("北京国际戏剧中心", "东城区"),
+    ("曹禺剧场", "东城区"),
+    ("人艺实验剧场", "东城区"),
+    ("隆福剧场", "东城区"),
+    ("保利剧院", "东城区"),
+    ("北京展览馆", "西城区"),
+    ("北京音乐厅", "西城区"),
+    ("梅兰芳大剧院", "西城区"),
+    ("中央歌剧院", "东城区"),
+    ("国图艺术中心", "海淀区"),
+    ("中山公园音乐堂", "东城区"),
+)
+
+CATEGORY_RULES = (
+    ("音乐剧", "音乐剧"),
+    ("话剧", "戏剧"),
+    ("戏剧", "戏剧"),
+    ("舞剧", "舞蹈"),
+    ("舞蹈", "舞蹈"),
+    ("芭蕾", "舞蹈"),
+    ("交响", "音乐会"),
+    ("音乐会", "音乐会"),
+    ("演唱会", "音乐现场"),
+    ("live", "音乐现场"),
+    ("京剧", "戏曲曲艺"),
+    ("戏曲", "戏曲曲艺"),
+    ("相声", "戏曲曲艺"),
+    ("曲艺", "戏曲曲艺"),
+    ("儿童", "儿童亲子"),
+    ("亲子", "儿童亲子"),
+    ("展览", "展览活动"),
+    ("艺术展", "展览活动"),
+)
 
 try:
     TZ = ZoneInfo("Asia/Shanghai")
@@ -47,14 +88,47 @@ USER_AGENT = (
 )
 
 
-class FetchedEvent(TypedDict):
+class FetchedTicketTier(TypedDict, total=False):
+    label: str
+    price: int | None
+    price_text: str
+    status: str
+
+
+class FetchedTicketOffer(TypedDict, total=False):
+    id: str
+    event_id: str
+    show_id: str
+    source_key: str
+    connector_key: str
+    connector_kind: str
+    platform_key: str
+    platform_name: str
+    booking_url: str
+    seat_map_url: str
+    price_summary: str
+    price_min: int | None
+    price_max: int | None
+    status: str
+    ticket_tiers: list[FetchedTicketTier]
+    captured_at: str | None
+    raw_payload: dict[str, Any]
+
+
+class FetchedEvent(TypedDict, total=False):
     id: str
     show_id: str
     title: str
     genre: str
+    category: str
     source: str
     source_key: str
+    connector_key: str
+    connector_kind: str
     venue: str
+    venue_name: str
+    district: str
+    city: str
     date: str
     time: str | None
     time_label: str
@@ -66,6 +140,7 @@ class FetchedEvent(TypedDict):
     description: str
     raw_time_desc: str
     source_reference: str
+    ticket_offers: list[FetchedTicketOffer]
 
 
 class FetchedSignal(TypedDict, total=False):
@@ -184,14 +259,24 @@ def normalize_match_text(value: str | None) -> str:
     if not value:
         return ""
     value = clean_spaces(value).lower()
-    value = re.sub(r"[“”\"'《》【】\[\]（）()、，。！？!?:：·\-_/]", "", value)
-    value = re.sub(r"\s+", "", value)
+    value = re.sub(r"[“”\"'《》【】\[\]（）()、，。！？?：:·\-_/\s]", "", value)
     return value
 
 
+def make_stable_id(prefix: str, *parts: str) -> str:
+    digest_source = "|".join(clean_spaces(part or "") for part in parts)
+    digest = hashlib.sha1(digest_source.encode("utf-8")).hexdigest()[:16]
+    return f"{prefix}-{digest}"
+
+
 def parse_date(value: str) -> str:
-    value = value.strip().replace(".", "-").replace("/", "-")
-    return datetime.strptime(value, "%Y-%m-%d").date().isoformat()
+    normalized = clean_spaces(value).replace(".", "-").replace("/", "-")
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(normalized, fmt).date().isoformat()
+        except ValueError:
+            continue
+    raise ValueError(f"Unsupported date value: {value}")
 
 
 def parse_time_from_text(text: str | None) -> str | None:
@@ -202,10 +287,10 @@ def parse_time_from_text(text: str | None) -> str | None:
         return None
     hours = int(match.group(1))
     minutes = int(match.group(2))
-    if "下午" in text or "晚" in text:
-        if hours < 12:
-            hours += 12
-    if "中午" in text and hours < 11:
+    lowered = clean_spaces(text)
+    if any(marker in lowered for marker in ("下午", "晚上", "晚间", "傍晚")) and hours < 12:
+        hours += 12
+    if "中午" in lowered and hours < 11:
         hours += 12
     return f"{hours:02d}:{minutes:02d}"
 
@@ -213,8 +298,7 @@ def parse_time_from_text(text: str | None) -> str | None:
 def parse_signal_datetime(value: str | None) -> str | None:
     if not value:
         return None
-    text = clean_spaces(value)
-    text = text.replace("/", "-").replace(".", "-")
+    text = clean_spaces(value).replace("/", "-").replace(".", "-")
     match = re.search(r"(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}:\d{2}|\d{2}:\d{2}))?", text)
     if not match:
         return None
@@ -222,8 +306,33 @@ def parse_signal_datetime(value: str | None) -> str | None:
     time_part = match.group(2) or "00:00:00"
     if len(time_part) == 5:
         time_part += ":00"
-    dt = datetime.fromisoformat(f"{date_part}T{time_part}").replace(tzinfo=TZ)
-    return dt.isoformat()
+    return datetime.fromisoformat(f"{date_part}T{time_part}").replace(tzinfo=TZ).isoformat()
+
+
+def infer_beijing_district(venue_name: str | None) -> str:
+    cleaned = clean_spaces(venue_name or "")
+    if not cleaned:
+        return ""
+    for needle, district in BEIJING_DISTRICT_RULES:
+        if needle in cleaned:
+            return district
+    return ""
+
+
+def infer_district_for_city(venue_name: str | None, city: str | None) -> str:
+    normalized_city = clean_spaces(city or "")
+    if normalized_city != BEIJING_CITY:
+        return ""
+    return infer_beijing_district(venue_name)
+
+
+def normalize_category(value: str | None, *, title: str = "", description: str = "") -> str:
+    cleaned = clean_spaces(value or "")
+    probe = clean_spaces(" ".join(item for item in [cleaned, title, description] if item)).lower()
+    for needle, category in CATEGORY_RULES:
+        if needle.lower() in probe:
+            return category
+    return cleaned or "综合演出"
 
 
 def sort_key(event: dict[str, Any]) -> tuple[str, str, str]:
@@ -245,8 +354,8 @@ def previous_event_ids(previous_payload: dict[str, Any] | None) -> set[str]:
 
 def to_event_iso(value_date: str, value_time: str | None) -> str:
     dt_time = time.fromisoformat(value_time) if value_time else time(23, 59)
-    dt = datetime.combine(datetime.strptime(value_date, "%Y-%m-%d").date(), dt_time, TZ)
-    return dt.isoformat()
+    event_date = datetime.strptime(value_date, "%Y-%m-%d").date()
+    return datetime.combine(event_date, dt_time, tzinfo=TZ).isoformat()
 
 
 def extract_short_title(title: str) -> str:
@@ -285,7 +394,7 @@ def pretty_event_slot(event: dict[str, Any]) -> str:
     day = int(event["date"][8:10])
     if event.get("time"):
         return f"{month}月{day}日 {event['time']}"
-    return f"{month}月{day}日 全日"
+    return f"{month}月{day}日 全天"
 
 
 def summarize_slot_labels(events: list[dict[str, Any]], limit: int = 3) -> str:
@@ -315,7 +424,7 @@ def summarize_prices(values: list[str]) -> str:
     cleaned = [clean_spaces(value) for value in values if clean_spaces(value)]
     if cleaned:
         return cleaned[0]
-    return "以官网为准"
+    return "以票务平台为准"
 
 
 def summarize_status(events: list[dict[str, Any]]) -> str:
@@ -323,7 +432,7 @@ def summarize_status(events: list[dict[str, Any]]) -> str:
         status = clean_spaces(event.get("status") or "")
         if status:
             return status
-    return "以官网为准"
+    return "以票务平台为准"
 
 
 def dedupe_preserve_order(values: list[str]) -> list[str]:
@@ -343,7 +452,7 @@ def event_slot_key(event: dict[str, Any]) -> str:
         [
             event["date"],
             event.get("time") or "all-day",
-            normalize_compare_text(event.get("venue")),
+            normalize_compare_text(event.get("venue_name") or event.get("venue")),
         ]
     )
 
@@ -351,7 +460,8 @@ def event_slot_key(event: dict[str, Any]) -> str:
 def event_schedule_signature(events: list[dict[str, Any]]) -> dict[str, tuple[str, ...]]:
     grouped: dict[str, list[str]] = defaultdict(list)
     for event in events:
-        grouped[event["date"]].append(f"{event.get('time') or 'all-day'}@{normalize_compare_text(event.get('venue'))}")
+        venue_key = normalize_compare_text(event.get("venue_name") or event.get("venue"))
+        grouped[event["date"]].append(f"{event.get('time') or 'all-day'}@{venue_key}")
     return {day: tuple(sorted(items)) for day, items in grouped.items()}
 
 
@@ -359,7 +469,69 @@ def text_excerpt(value: str, *, max_length: int = 160) -> str:
     cleaned = clean_spaces(strip_tags(value))
     if len(cleaned) <= max_length:
         return cleaned
-    return cleaned[: max_length - 1].rstrip() + "…"
+    return cleaned[: max_length - 3].rstrip() + "..."
+
+
+def parse_ticket_tiers(price_summary: str, status: str = "") -> list[FetchedTicketTier]:
+    summary = clean_spaces(price_summary)
+    if not summary:
+        return []
+    tiers: list[FetchedTicketTier] = []
+    for piece in re.split(r"\s*/\s*|[、；;]", summary):
+        cleaned = clean_spaces(piece)
+        if not cleaned:
+            continue
+        numbers = extract_price_numbers(cleaned)
+        tiers.append(
+            {
+                "label": cleaned,
+                "price": numbers[0] if numbers else None,
+                "price_text": cleaned,
+                "status": status,
+            }
+        )
+    return tiers
+
+
+def build_default_ticket_offer(event: dict[str, Any]) -> FetchedTicketOffer:
+    price_summary = clean_spaces(event.get("price") or "")
+    status = clean_spaces(event.get("status") or "")
+    prices = extract_price_numbers(price_summary)
+    event_id = event.get("canonical_event_id") or event.get("id") or ""
+    show_id = event.get("canonical_show_id") or event.get("show_id") or ""
+    platform_key = clean_spaces(event.get("platform_key") or f"{event.get('source_key') or 'official'}-official")
+    platform_name = clean_spaces(event.get("platform_name") or f"{event.get('source') or '官方'}票务")
+    return {
+        "id": make_stable_id("ticket", event_id, platform_key, event.get("booking_url") or price_summary),
+        "event_id": event_id,
+        "show_id": show_id,
+        "source_key": event.get("source_key") or "",
+        "connector_key": event.get("connector_key") or "",
+        "connector_kind": event.get("connector_kind") or CONNECTOR_KIND_VENUE,
+        "platform_key": platform_key,
+        "platform_name": platform_name,
+        "booking_url": clean_spaces(event.get("booking_url") or ""),
+        "seat_map_url": clean_spaces(event.get("seat_map_url") or ""),
+        "price_summary": price_summary,
+        "price_min": min(prices) if prices else None,
+        "price_max": max(prices) if prices else None,
+        "status": status,
+        "ticket_tiers": parse_ticket_tiers(price_summary, status),
+        "captured_at": None,
+        "raw_payload": {},
+    }
+
+
+def summarize_ticket_offer_status(offers: list[dict[str, Any]], *, fallback: str = "") -> str:
+    statuses = dedupe_preserve_order([offer.get("status") or "" for offer in offers])
+    if statuses:
+        if len(statuses) == 1:
+            return statuses[0]
+        preview = statuses[:2]
+        if len(statuses) > 2:
+            preview.append(f"等{len(statuses)}个平台")
+        return " / ".join(preview)
+    return clean_spaces(fallback) or "以票务平台为准"
 
 
 def make_signal_id(*, source_type: str, source_name: str, url: str, published_at: str | None, title: str) -> str:

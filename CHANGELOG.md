@@ -8,6 +8,36 @@
 - 每次一轮功能、架构或部署变化结束后补一条
 - 详细代码差异仍然以 Git commit 历史为准
 
+## 2026-04-12
+
+### v1.5 版本收口、仓库文档重写与 GitHub 管理基线
+
+这一轮不是继续扩一个新页面，而是把已经做出来的 1.5 能力真正收成“GitHub 上能看懂、团队接手能运行、后续发布有版本口径”的仓库基线。
+
+核心变化：
+
+- 文档
+  - 重写 `README.md`，统一到 `v1.5.0` 口径
+  - 新增并重写 `docs/current-status.md`
+  - 重写 `docs/product-prd.md`
+  - 重写 `docs/production-architecture.md`
+  - 重写 `docs/deployment-checklist.md`
+  - 重写 `docs/project-strategy.md`
+- GitHub 管理
+  - 不再使用提交信息里的 `v1.1`、`v1.2` 作为真实版本口径
+  - 准备用 `CHANGELOG + Git tag + 默认分支最新提交` 管理版本
+  - 清理仓库里的本地缓存与测试产物噪音
+- 仓库元数据
+  - 更新根目录 `package.json` 版本、仓库地址与常用管理脚本
+  - 校正后端环境样例中的项目标题
+  - 补充 `.gitignore`，忽略 `.codex_tmp`、`.npm-cache`、`frontend/test-results` 等临时目录
+
+当前结果：
+
+- 当前仓库终于能明确回答“现在跑到哪个版本”
+- 文档描述开始和实际代码结构对齐
+- GitHub 首页、部署文档和本地开发入口可以按同一口径维护
+
 ## 2026-04-09
 
 ### 手机端界面雏形与生产部署脚手架
