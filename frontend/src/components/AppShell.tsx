@@ -2,64 +2,134 @@ import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { formatSyncStatus } from "../lib/format";
-import { loadPreferences, loadShowStates, savePreferences, saveShowStates } from "../lib/storage";
+import {
+  clearAuthSession,
+  loadAuthSession,
+  loadPreferences,
+  loadShowStates,
+  saveAuthSession,
+  savePreferences,
+  saveShowStates,
+} from "../lib/storage";
 import type {
   AppShellContext as AppShellContextValue,
+  AuthSession,
+  AuthUser,
+  EventSelectionStatus,
   MetaResponse,
+  UserEventSelection,
   UserPreferences,
   UserShowStateMap,
   UserShowStatus,
 } from "../types";
+import { useTheme } from "../theme/useTheme";
+import { themeRegistry } from "../theme/themes";
 import { AvatarEntry } from "./AvatarEntry";
 
 const navItems = [
   { to: "/calendar", label: "月历" },
-  { to: "/search", label: "找场次" },
+  { to: "/search", label: "Buffer" },
   { to: "/tickets", label: "票夹" },
 ];
 
 function getTopbarCopy(pathname: string) {
   if (pathname.startsWith("/follow")) {
     return {
-      label: "个人中心",
-      subtitle: "集中管理想看、已买、已看和你的偏好设置。",
-      note: "这里继续承担账号与偏好入口，底部第三项已经独立为票夹管理中心。",
+      label: "账户设置",
+      subtitle: "登录、主题和个人偏好都先收在这里，后面的 Metadata 会建立在这层账户基础上。",
+      note: "这一页现在只做轻量账户中心，不再承接旧工作台叙事。",
     };
   }
 
   if (pathname.startsWith("/changes")) {
     return {
       label: "变化",
-      subtitle: "集中查看最近影响判断的票务和场次变化。",
-      note: "首页只保留提醒位，细看变化仍然回到这里。",
+      subtitle: "这里继续承接近期变动，作为 Calendar 判断的一层辅助视图。",
+      note: "变化页保留，但它服务的是决策，不再承担产品主入口叙事。",
     };
   }
 
   if (pathname.startsWith("/shows/")) {
     return {
       label: "详情",
-      subtitle: "查看单个演出的场次、变化和票务信息。",
-      note: "检索页和票夹里的卡片都会继续链接到这里。",
+      subtitle: "单剧目详情继续承接公开信息、票务与个人状态升级。",
+      note: "Buffer 导入后的 event 级状态会优先在这里落成和升级。",
     };
   }
 
   return {
     label: "Drama-Calender",
-    subtitle: "把你的已买和想看场次收进同一套个人剧历。",
-    note: "首页优先回答今天、这一周和这一月的安排，检索页负责找场次。",
+    subtitle: "把半结构化排期先收进 Buffer，再落到安静 Calendar，后续继续沉淀到 Metadata。",
+    note: "Search 现在是 Buffer 的过渡壳，票夹承接 event 级个人场次，/follow 变成账户页。",
   };
+}
+
+function getStatusPriority(status: EventSelectionStatus) {
+  switch (status) {
+    case "bought":
+      return 0;
+    case "watch":
+      return 1;
+    case "seen":
+      return 2;
+    default:
+      return 3;
+  }
+}
+
+function buildShowStateMapFromSelections(selections: UserEventSelection[]): UserShowStateMap {
+  const next: UserShowStateMap = {};
+
+  for (const selection of selections) {
+    const showId = selection.canonical_event?.show_id;
+    if (!showId) {
+      continue;
+    }
+
+    const current = next[showId];
+    const candidate = {
+      status: selection.status,
+      updated_at: selection.updated_at,
+    };
+
+    if (!current || getStatusPriority(candidate.status) < getStatusPriority(current.status)) {
+      next[showId] = candidate;
+      continue;
+    }
+
+    if (getStatusPriority(candidate.status) === getStatusPriority(current.status) && candidate.updated_at > current.updated_at) {
+      next[showId] = candidate;
+    }
+  }
+
+  return next;
+}
+
+function updateStoredSession(user: AuthUser, accessToken: string, tokenType: string) {
+  const nextSession: AuthSession = {
+    access_token: accessToken,
+    token_type: tokenType,
+    user,
+  };
+  saveAuthSession(nextSession);
 }
 
 export function AppShell() {
   const location = useLocation();
+  const { setTheme } = useTheme();
+  const storedSession = useMemo(() => loadAuthSession(), []);
   const isPrimaryTabRoute = ["/calendar", "/search", "/tickets"].some(
     (route) => location.pathname === route || location.pathname.startsWith(`${route}/`),
   );
   const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [metaLoading, setMetaLoading] = useState(true);
   const [metaError, setMetaError] = useState("");
-  const [showStateById, setShowStateById] = useState<UserShowStateMap>(() => loadShowStates());
-  const [preferences, setPreferencesState] = useState<UserPreferences>(() => loadPreferences());
+  const [guestShowStateById, setGuestShowStateById] = useState<UserShowStateMap>(() => loadShowStates());
+  const [guestPreferences, setGuestPreferences] = useState<UserPreferences>(() => loadPreferences());
+  const [authUser, setAuthUser] = useState<AuthUser | null>(storedSession?.user ?? null);
+  const [authLoading, setAuthLoading] = useState(Boolean(storedSession?.access_token));
+  const [userEventSelections, setUserEventSelections] = useState<UserEventSelection[]>([]);
+  const [eventSelectionsLoading, setEventSelectionsLoading] = useState(Boolean(storedSession?.access_token));
 
   useEffect(() => {
     let cancelled = false;
@@ -90,8 +160,126 @@ export function AppShell() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!storedSession?.access_token) {
+      return;
+    }
+
+    let cancelled = false;
+
+    api
+      .getAuthMe()
+      .then((user) => {
+        if (cancelled) {
+          return;
+        }
+        setAuthUser(user);
+        updateStoredSession(user, storedSession.access_token, storedSession.token_type);
+        if (user.theme_id && user.theme_id in themeRegistry) {
+          setTheme(user.theme_id as keyof typeof themeRegistry);
+        }
+        return api.getEventSelections();
+      })
+      .then((response) => {
+        if (cancelled || !response) {
+          return;
+        }
+        setUserEventSelections(response.selections);
+      })
+      .catch(() => {
+        if (cancelled) {
+          return;
+        }
+        clearAuthSession();
+        setAuthUser(null);
+        setUserEventSelections([]);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setAuthLoading(false);
+          setEventSelectionsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [setTheme, storedSession]);
+
+  const isAuthenticated = Boolean(authUser);
+  const showStateById = useMemo(
+    () => (isAuthenticated ? buildShowStateMapFromSelections(userEventSelections) : guestShowStateById),
+    [guestShowStateById, isAuthenticated, userEventSelections],
+  );
+  const preferences = isAuthenticated ? authUser?.preferences ?? guestPreferences : guestPreferences;
+
+  const refreshEventSelections = async (filters: { month?: string; status?: EventSelectionStatus } = {}) => {
+    const response = await api.getEventSelections(filters);
+    if (!filters.month && !filters.status) {
+      setUserEventSelections(response.selections);
+    }
+    return response.selections;
+  };
+
+  const register = async (email: string, password: string) => {
+    const session = await api.register(email, password);
+    saveAuthSession(session);
+    setAuthUser(session.user);
+    if (session.user.theme_id && session.user.theme_id in themeRegistry) {
+      setTheme(session.user.theme_id as keyof typeof themeRegistry);
+    }
+    setEventSelectionsLoading(true);
+    const selections = await refreshEventSelections();
+    setUserEventSelections(selections);
+    setEventSelectionsLoading(false);
+    return session;
+  };
+
+  const login = async (email: string, password: string) => {
+    const session = await api.login(email, password);
+    saveAuthSession(session);
+    setAuthUser(session.user);
+    if (session.user.theme_id && session.user.theme_id in themeRegistry) {
+      setTheme(session.user.theme_id as keyof typeof themeRegistry);
+    }
+    setEventSelectionsLoading(true);
+    const selections = await refreshEventSelections();
+    setUserEventSelections(selections);
+    setEventSelectionsLoading(false);
+    return session;
+  };
+
+  const logout = () => {
+    clearAuthSession();
+    setAuthUser(null);
+    setUserEventSelections([]);
+  };
+
+  const saveSettings = async (payload: { preferences?: UserPreferences; theme_id?: string }) => {
+    const response = await api.updateMeSettings(payload);
+    const nextUser = response.user;
+    setAuthUser(nextUser);
+    const currentSession = loadAuthSession();
+    if (currentSession) {
+      updateStoredSession(nextUser, currentSession.access_token, currentSession.token_type);
+    }
+    return nextUser;
+  };
+
+  const updateEventSelectionStatus = async (selectionId: number, status: EventSelectionStatus) => {
+    const selection = await api.updateEventSelectionStatus(selectionId, status);
+    setUserEventSelections((current) =>
+      current.map((item) => (item.id === selection.id ? selection : item)),
+    );
+    return selection;
+  };
+
   const setShowStatus = (showId: string, status: UserShowStatus) => {
-    setShowStateById((current) => {
+    if (isAuthenticated) {
+      return;
+    }
+
+    setGuestShowStateById((current) => {
       const next = {
         ...current,
         [showId]: {
@@ -105,7 +293,11 @@ export function AppShell() {
   };
 
   const clearShowStatus = (showId: string) => {
-    setShowStateById((current) => {
+    if (isAuthenticated) {
+      return;
+    }
+
+    setGuestShowStateById((current) => {
       const next = { ...current };
       delete next[showId];
       saveShowStates(next);
@@ -114,12 +306,17 @@ export function AppShell() {
   };
 
   const setPreferences = (nextPreferences: UserPreferences) => {
-    setPreferencesState(nextPreferences);
+    if (isAuthenticated) {
+      return;
+    }
+    setGuestPreferences(nextPreferences);
     savePreferences(nextPreferences);
   };
 
   const getShowState = (showId: string) => showStateById[showId] ?? null;
   const getShowStatus = (showId: string) => showStateById[showId]?.status ?? null;
+  const getEventSelectionByEventId = (eventId: string) =>
+    userEventSelections.find((selection) => selection.canonical_event?.id === eventId) ?? null;
 
   const watchlistShowIds = useMemo(
     () =>
@@ -130,6 +327,9 @@ export function AppShell() {
   );
 
   const toggleWatchlist = (showId: string) => {
+    if (isAuthenticated) {
+      return;
+    }
     if (getShowStatus(showId) === "watch") {
       clearShowStatus(showId);
       return;
@@ -141,13 +341,25 @@ export function AppShell() {
     meta,
     metaLoading,
     metaError,
+    authLoading,
+    isAuthenticated,
+    authUser,
+    eventSelectionsLoading,
+    userEventSelections,
     showStateById,
     preferences,
     getShowState,
     getShowStatus,
+    getEventSelectionByEventId,
     setShowStatus,
     clearShowStatus,
     setPreferences,
+    register,
+    login,
+    logout,
+    saveSettings,
+    refreshEventSelections,
+    updateEventSelectionStatus,
     watchlistShowIds,
     toggleWatchlist,
   } satisfies AppShellContextValue;
@@ -163,7 +375,7 @@ export function AppShell() {
             <div className="app-topbar-copy">
               <p className="app-topbar-label">Drama-Calender</p>
               <div className="app-topbar-heading">
-                <h1 className="app-topbar-title">北京观演日历</h1>
+                <h1 className="app-topbar-title">Buffer / Calendar / Metadata</h1>
                 <span className="status-badge status-badge-neutral">{topbarCopy.label}</span>
               </div>
               <p className="app-topbar-subtitle">{topbarCopy.subtitle}</p>
@@ -176,7 +388,7 @@ export function AppShell() {
               </div>
               <AvatarEntry
                 to="/follow"
-                ariaLabel="打开个人中心"
+                ariaLabel="打开账户页"
                 hasUnread={hasUnreadChanges}
                 className="app-topbar-avatar"
               />

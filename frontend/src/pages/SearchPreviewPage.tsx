@@ -20,14 +20,13 @@ export function SearchPreviewPage() {
           showStateById={searchPreviewFixture.showStateById}
           hasUnreadChanges
           avatarTo="/preview/search"
-          initialMonth={searchPreviewFixture.currentMonth}
-          initialCalendar={searchPreviewFixture.monthCalendars[searchPreviewFixture.currentMonth] ?? null}
+          isAuthenticated={false}
         />
       </main>
 
-      <nav className="bottom-nav preview-bottom-nav" aria-label="检索稳定预览导航">
+      <nav className="bottom-nav preview-bottom-nav" aria-label="检索预览导航">
         <span className="bottom-link">月历</span>
-        <span className="bottom-link is-active">找场次</span>
+        <span className="bottom-link is-active">Buffer</span>
         <span className="bottom-link">票夹</span>
       </nav>
     </div>

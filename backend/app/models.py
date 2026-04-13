@@ -1,11 +1,15 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
 
 
 class Source(Base):
@@ -91,6 +95,8 @@ class Event(Base):
     raw_payload: Mapped[dict] = mapped_column(JSON, default=dict)
 
     show: Mapped["Show"] = relationship(back_populates="events")
+    matched_draft_rows: Mapped[list["BufferDraftRow"]] = relationship(back_populates="matched_event")
+    user_selections: Mapped[list["UserEventSelection"]] = relationship(back_populates="canonical_event")
 
 
 class Change(Base):
@@ -179,3 +185,77 @@ class SyncRun(Base):
     change_count: Mapped[int] = mapped_column(Integer, default=0)
     error_message: Mapped[str] = mapped_column(Text, default="")
     payload_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    preferences_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    theme_id: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    buffer_drafts: Mapped[list["BufferDraft"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    event_selections: Mapped[list["UserEventSelection"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+
+
+class BufferDraft(Base):
+    __tablename__ = "buffer_drafts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    raw_text: Mapped[str] = mapped_column(Text, default="")
+    parse_status: Mapped[str] = mapped_column(String(40), default="empty", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    user: Mapped["User"] = relationship(back_populates="buffer_drafts")
+    rows: Mapped[list["BufferDraftRow"]] = relationship(back_populates="draft", cascade="all, delete-orphan")
+
+
+class BufferDraftRow(Base):
+    __tablename__ = "buffer_draft_rows"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    draft_id: Mapped[int] = mapped_column(ForeignKey("buffer_drafts.id"), index=True)
+    raw_line: Mapped[str] = mapped_column(Text, default="")
+    normalized_title: Mapped[str] = mapped_column(String(255), default="")
+    normalized_date: Mapped[str] = mapped_column(String(20), default="", index=True)
+    normalized_time: Mapped[str] = mapped_column(String(20), default="")
+    venue_name: Mapped[str] = mapped_column(String(255), default="")
+    cast_text: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    matched_event_id: Mapped[str | None] = mapped_column(ForeignKey("events.id"), nullable=True, index=True)
+    match_status: Mapped[str] = mapped_column(String(40), default="unmatched", index=True)
+    match_score: Mapped[int] = mapped_column(Integer, default=0)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    draft: Mapped["BufferDraft"] = relationship(back_populates="rows")
+    matched_event: Mapped["Event | None"] = relationship(back_populates="matched_draft_rows")
+    user_selections: Mapped[list["UserEventSelection"]] = relationship(back_populates="source_draft_row")
+
+
+class UserEventSelection(Base):
+    __tablename__ = "user_event_selections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    canonical_event_id: Mapped[str | None] = mapped_column(ForeignKey("events.id"), nullable=True, index=True)
+    source_draft_row_id: Mapped[int | None] = mapped_column(ForeignKey("buffer_draft_rows.id"), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="watch", index=True)
+    title_snapshot: Mapped[str] = mapped_column(String(255), default="")
+    date_snapshot: Mapped[str] = mapped_column(String(20), default="", index=True)
+    time_snapshot: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    venue_snapshot: Mapped[str] = mapped_column(String(255), default="")
+    city_snapshot: Mapped[str] = mapped_column(String(80), default="")
+    district_snapshot: Mapped[str] = mapped_column(String(80), default="")
+    cast_snapshot: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    user: Mapped["User"] = relationship(back_populates="event_selections")
+    canonical_event: Mapped["Event | None"] = relationship(back_populates="user_selections")
+    source_draft_row: Mapped["BufferDraftRow | None"] = relationship(back_populates="user_selections")

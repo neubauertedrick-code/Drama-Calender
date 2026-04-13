@@ -13,11 +13,13 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    api_title: str = "北京演出日历 / Beijing Performance Calendar API"
+    api_title: str = "Drama-Calender API / Theatre Buffer, Calendar & Metadata"
     database_url: str = "sqlite:///./backend/dev.db"
     frontend_origins_raw: str = "http://localhost:5173,http://127.0.0.1:5173"
     sync_trigger_token: str = ""
     sync_interval_hours: int = 4
+    auth_jwt_secret: str = "dev-only-change-me"
+    auth_token_ttl_hours: int = 336
 
     @computed_field
     @property

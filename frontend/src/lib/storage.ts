@@ -1,7 +1,8 @@
-import type { ThemeId, UserPreferences, UserShowStateMap } from "../types";
+import type { AuthSession, ThemeId, UserPreferences, UserShowStateMap } from "../types";
 import { DEFAULT_THEME_ID, themeRegistry } from "../theme/themes";
 
 const STORAGE_KEY = "beijing-performance-calendar-mobile-v3";
+const AUTH_STORAGE_KEY = "drama-calender-auth-v1";
 
 type PersistedState = {
   watchlist_show_ids?: string[];
@@ -130,4 +131,28 @@ export function loadPreferredTheme(): ThemeId {
 
 export function savePreferredTheme(themeId: ThemeId) {
   saveState({ preferred_theme: themeId });
+}
+
+export function loadAuthSession(): AuthSession | null {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    return JSON.parse(raw) as AuthSession;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAuthSession(session: AuthSession) {
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+}
+
+export function clearAuthSession() {
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+}
+
+export function getStoredAccessToken() {
+  return loadAuthSession()?.access_token ?? "";
 }

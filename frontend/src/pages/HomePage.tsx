@@ -23,6 +23,7 @@ import {
   type LunarMonthOption,
 } from "../lib/lunar";
 import { api } from "../lib/api";
+import { LoggedInCalendarPage } from "./LoggedInCalendarPage";
 import type { CalendarResponse, ChangeItem, PersonalCalendarListItem, UserShowStateMap } from "../types";
 
 type HomeCalendarMode = "week" | "month";
@@ -1341,7 +1342,7 @@ export function HomeScene({
 }
 
 export function HomePage() {
-  const { showStateById } = useAppShellContext();
+  const { showStateById, isAuthenticated } = useAppShellContext();
   const client = useMemo<HomeDataClient>(
     () => ({
       getCalendar: (month) => api.getCalendar({ month }),
@@ -1352,6 +1353,10 @@ export function HomePage() {
     }),
     [],
   );
+
+  if (isAuthenticated) {
+    return <LoggedInCalendarPage />;
+  }
 
   return <HomeScene showStateById={showStateById} client={client} />;
 }

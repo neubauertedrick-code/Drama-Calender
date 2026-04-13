@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AvatarEntry } from "../components/AvatarEntry";
+import { ShowStateActions } from "../components/ShowStateActions";
 import { ShowStateBadge } from "../components/ShowStateBadge";
 import { useAppShellContext } from "../components/useAppShellContext";
 import { api } from "../lib/api";
+import { groupSelectionsByStatus, sortPersonalEventViews, toPersonalEventView } from "../lib/personalEvents";
 import type { ShowSummary, ShowsResponse, UserShowStateMap, UserShowStatus } from "../types";
 
-type TicketCenterCardModel = {
+type GuestTicketCardModel = {
   id: string;
   title: string;
   venueLabel: string;
@@ -14,20 +16,19 @@ type TicketCenterCardModel = {
   status: UserShowStatus;
   posterUrl: string;
   summary: string;
-  actionLabel: string;
   actionHref: string;
   detailHref: string;
 };
 
-type TicketCenterSectionModel = {
+type GuestTicketSectionModel = {
   key: UserShowStatus;
   title: string;
   description: string;
-  cards: TicketCenterCardModel[];
+  cards: GuestTicketCardModel[];
 };
 
-function buildTicketSections(shows: ShowSummary[], showStateById: UserShowStateMap) {
-  const byStatus: Record<UserShowStatus, TicketCenterCardModel[]> = {
+function buildGuestSections(shows: ShowSummary[], showStateById: UserShowStateMap) {
+  const byStatus: Record<UserShowStatus, GuestTicketCardModel[]> = {
     bought: [],
     watch: [],
     seen: [],
@@ -42,42 +43,54 @@ function buildTicketSections(shows: ShowSummary[], showStateById: UserShowStateM
     byStatus[status].push({
       id: show.id,
       title: show.short_title || show.title,
-      venueLabel: show.venue_name || show.venue_summary || "剧院待定",
+      venueLabel: show.venue_name || show.venue_summary || "场馆待定",
       nextLabel: show.next_event_label || "场次待同步",
       status,
       posterUrl: show.poster_url,
-      summary: show.latest_change_summary || "暂无新的票务变化。",
-      actionLabel: status === "bought" ? "查看凭证" : status === "watch" ? "查看详情" : "查看记录",
-      actionHref: status === "bought" ? show.booking_url || show.detail_url : show.detail_url,
+      summary: show.latest_change_summary || "暂无新的票务变化",
+      actionHref: show.booking_url || show.detail_url,
       detailHref: `/shows/${encodeURIComponent(show.id)}`,
     });
   }
 
-  const buildSection = (
-    key: UserShowStatus,
-    title: string,
-    description: string,
-  ): TicketCenterSectionModel => ({
-    key,
-    title,
-    description,
-    cards: byStatus[key].sort((left, right) => left.nextLabel.localeCompare(right.nextLabel, "zh-CN")),
-  });
-
   return [
-    buildSection("bought", "已购票夹", "已经确认下来的剧目与场次，优先承接查看凭证。"),
-    buildSection("watch", "想看未买", "还没下单，但已经进入你自己的候选票夹。"),
-    buildSection("seen", "历史", "已经看过的内容留在这里，方便回看与整理。"),
-  ];
+    {
+      key: "bought",
+      title: "已买",
+      description: "游客态仍然使用本地 show 级状态，仅作为 fallback。",
+      cards: byStatus.bought,
+    },
+    {
+      key: "watch",
+      title: "想看",
+      description: "登录后这里会切到真正的 event 级票夹。",
+      cards: byStatus.watch,
+    },
+    {
+      key: "seen",
+      title: "已看",
+      description: "旧本地历史继续保留，不影响登录用户的新数据流。",
+      cards: byStatus.seen,
+    },
+  ] satisfies GuestTicketSectionModel[];
 }
 
 export function TicketsPage() {
-  const { meta, showStateById } = useAppShellContext();
+  const {
+    meta,
+    isAuthenticated,
+    userEventSelections,
+    showStateById,
+    updateEventSelectionStatus,
+  } = useAppShellContext();
   const [showsResponse, setShowsResponse] = useState<ShowsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (isAuthenticated) {
+      return;
+    }
+
     let cancelled = false;
 
     api
@@ -93,31 +106,27 @@ export function TicketsPage() {
         if (!cancelled) {
           setError(nextError.message);
         }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAuthenticated]);
 
-  const sections = useMemo(
-    () => buildTicketSections(showsResponse?.shows ?? [], showStateById),
+  const guestSections = useMemo(
+    () => buildGuestSections(showsResponse?.shows ?? [], showStateById),
     [showStateById, showsResponse?.shows],
   );
+  const loading = !isAuthenticated && !showsResponse && !error;
 
-  const counts = useMemo(
-    () => ({
-      bought: sections.find((section) => section.key === "bought")?.cards.length ?? 0,
-      watch: sections.find((section) => section.key === "watch")?.cards.length ?? 0,
-      seen: sections.find((section) => section.key === "seen")?.cards.length ?? 0,
-    }),
-    [sections],
-  );
+  const authSections = useMemo(() => {
+    const grouped = groupSelectionsByStatus(userEventSelections);
+    return [
+      { key: "watch", title: "想看", description: "默认从 Buffer 导入为 watch。", items: sortPersonalEventViews(grouped.watch.map(toPersonalEventView)) },
+      { key: "bought", title: "已买", description: "已升级到 bought 的具体场次。", items: sortPersonalEventViews(grouped.bought.map(toPersonalEventView)) },
+      { key: "seen", title: "已看", description: "event 级历史沉淀会先留在票夹，后面再交给 Metadata。", items: sortPersonalEventViews(grouped.seen.map(toPersonalEventView)) },
+    ] as const;
+  }, [userEventSelections]);
 
   return (
     <section className="page tickets-page">
@@ -125,47 +134,103 @@ export function TicketsPage() {
         <section className="tickets-stage-panel tickets-stage-hero">
           <header className="tickets-stage-header">
             <div>
-              <p className="page-kicker">票夹</p>
-              <h1 className="page-title tickets-stage-title">票夹管理中心</h1>
+              <p className="page-kicker">Tickets</p>
+              <h1 className="page-title tickets-stage-title">event 级票夹</h1>
               <p className="page-subtitle">
-                用一个页面收住已购、想看和历史。后面再继续往更完整的票务管理体系扩。
+                登录后这里按具体场次分组，不再依赖旧的 show 级本地状态。未匹配主库的个人 event 也会留在票夹里。
               </p>
             </div>
 
             <AvatarEntry
               to="/follow"
-              ariaLabel="打开个人中心"
+              ariaLabel="打开账户页"
               hasUnread={(meta?.stats.recent_change_count ?? 0) > 0}
               className="tickets-header-avatar"
             />
           </header>
-
-          <div className="tickets-summary-strip">
-            <article className="tickets-summary-card">
-              <span>已购</span>
-              <strong>{counts.bought}</strong>
-              <small>可直接查看凭证</small>
-            </article>
-            <article className="tickets-summary-card">
-              <span>想看未买</span>
-              <strong>{counts.watch}</strong>
-              <small>继续比较和跟进</small>
-            </article>
-            <article className="tickets-summary-card">
-              <span>历史</span>
-              <strong>{counts.seen}</strong>
-              <small>沉淀已看记录</small>
-            </article>
-          </div>
         </section>
 
-        {loading ? <p className="loading-copy">正在整理你的票夹内容...</p> : null}
-        {error ? <p className="inline-error">票夹页加载失败：{error}</p> : null}
+        {loading ? <p className="loading-copy">正在整理你的票夹...</p> : null}
+        {error ? <p className="inline-error">{error}</p> : null}
 
-        {!loading && !error ? (
+        {isAuthenticated ? (
           <div className="tickets-sections">
-            {sections.map((section) => (
-              <section key={section.key} className="tickets-stage-panel tickets-section" data-ticket-section={section.key}>
+            {authSections.map((section) => (
+              <section key={section.key} className="tickets-stage-panel tickets-section">
+                <div className="tickets-section-head">
+                  <div>
+                    <p className="page-kicker">{section.title}</p>
+                    <h2 className="tickets-section-title">{section.title}</h2>
+                    <p className="page-subtitle">{section.description}</p>
+                  </div>
+                  <span className="meta-pill">{section.items.length} 场</span>
+                </div>
+
+                {section.items.length ? (
+                  <div className="tickets-card-list">
+                    {section.items.map((item) => (
+                      <article key={item.id} className={`tickets-card tickets-card-${item.status}`}>
+                        <div className="tickets-card-poster-frame">
+                          {item.posterUrl ? (
+                            <img className="tickets-card-poster" src={item.posterUrl} alt={`${item.title} 海报`} />
+                          ) : (
+                            <div className="tickets-card-poster tickets-card-poster-fallback" aria-hidden="true">
+                              {item.title.slice(0, 2)}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="tickets-card-body">
+                          <div className="tickets-card-top">
+                            <div>
+                              <p className="tickets-card-title">{item.title}</p>
+                              <p className="tickets-card-meta">
+                                {item.date} {item.time || "时间待定"} / {item.venue || "场馆待定"}
+                              </p>
+                            </div>
+                            <ShowStateBadge status={item.status} />
+                          </div>
+
+                          <p className="tickets-card-summary">
+                            {[item.city, item.district].filter(Boolean).join(" / ") || "城市待补充"} / {item.sourceLabel}
+                          </p>
+                          <p className="tickets-card-summary">{item.cast || "卡司待补充"}</p>
+
+                          <div className="card-actions card-actions-split">
+                            <ShowStateActions
+                              compact
+                              activeStatus={item.status}
+                              onSelect={(status) => {
+                                void updateEventSelectionStatus(item.id, status);
+                              }}
+                            />
+                            <div className="link-row">
+                              {item.showId ? (
+                                <Link className="ghost-link" to={`/shows/${encodeURIComponent(item.showId)}`}>
+                                  查看详情
+                                </Link>
+                              ) : null}
+                              {item.bookingUrl ? (
+                                <a className="ghost-link" href={item.bookingUrl} target="_blank" rel="noreferrer">
+                                  官方购票
+                                </a>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="empty-state">这一组还没有内容。先去 Buffer 导入或在详情页升级状态。</div>
+                )}
+              </section>
+            ))}
+          </div>
+        ) : (
+          <div className="tickets-sections">
+            {guestSections.map((section) => (
+              <section key={section.key} className="tickets-stage-panel tickets-section">
                 <div className="tickets-section-head">
                   <div>
                     <p className="page-kicker">{section.title}</p>
@@ -202,11 +267,11 @@ export function TicketsPage() {
                           <p className="tickets-card-summary">{card.summary}</p>
 
                           <div className="tickets-card-actions">
-                            <a className="tickets-card-primary" href={card.actionHref} target="_blank" rel="noreferrer">
-                              {card.actionLabel}
+                            <a className="ghost-link" href={card.actionHref} target="_blank" rel="noreferrer">
+                              打开链接
                             </a>
                             <Link className="ghost-link" to={card.detailHref}>
-                              剧目详情
+                              详情
                             </Link>
                           </div>
                         </div>
@@ -214,12 +279,12 @@ export function TicketsPage() {
                     ))}
                   </div>
                 ) : (
-                  <div className="empty-state">当前分组还没有内容，先去找场次页把想看的内容收进来。</div>
+                  <div className="empty-state">游客态下这一组暂时为空，登录后会切到真正的 event 级票夹。</div>
                 )}
               </section>
             ))}
           </div>
-        ) : null}
+        )}
       </section>
     </section>
   );

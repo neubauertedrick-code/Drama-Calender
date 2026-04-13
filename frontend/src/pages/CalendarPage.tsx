@@ -4,8 +4,14 @@ import { AvatarEntry } from "../components/AvatarEntry";
 import { ShowStateBadge } from "../components/ShowStateBadge";
 import { useAppShellContext } from "../components/useAppShellContext";
 import { api, type BrowseFilters } from "../lib/api";
-import { getCurrentMonthKey, getTodayKey } from "../lib/dashboard";
-import type { CalendarResponse, EventItem, MetaResponse, UserShowStateMap, UserShowStatus } from "../types";
+import type {
+  BufferDraft,
+  BufferDraftRow,
+  CalendarResponse,
+  EventItem,
+  MetaResponse,
+  UserShowStateMap,
+} from "../types";
 
 type SearchMetaModel = Pick<MetaResponse, "months" | "cities" | "categories" | "districts" | "venues">;
 
@@ -15,42 +21,25 @@ type SearchSceneProps = {
   showStateById?: UserShowStateMap;
   hasUnreadChanges?: boolean;
   avatarTo?: string;
-  initialMonth?: string;
-  initialCalendar?: CalendarResponse | null;
+  isAuthenticated?: boolean;
+  initialRawText?: string;
+  initialDraft?: BufferDraft | null;
+  onCreateDraft?: (rawText: string) => Promise<BufferDraft>;
+  onUpdateDraft?: (draftId: number, rows: BufferDraftRow[]) => Promise<BufferDraft>;
+  onImportDraft?: (draftId: number, rowIds: number[]) => Promise<void>;
 };
 
 type SearchDataClient = {
   getCalendar: (filters: BrowseFilters) => Promise<CalendarResponse | null>;
 };
 
-type SearchFilterState = {
-  keyword: string;
+type DatabaseFilterState = {
+  month: string;
   city: string;
   category: string;
-  district: string;
   venueName: string;
   showQuery: string;
   actorQuery: string;
-};
-
-type SearchCalendarCellModel = {
-  date: string;
-  dayLabel: string;
-  count: number;
-  isOutsideMonth: boolean;
-  isToday: boolean;
-  isSelected: boolean;
-  canSwitchMonth: boolean;
-};
-
-type SearchResultEventModel = {
-  id: string;
-  dateLabel: string;
-  timeLabel: string;
-  venueLabel: string;
-  priceLabel: string;
-  statusLabel: string;
-  bookingUrl: string;
 };
 
 type SearchResultGroupModel = {
@@ -60,478 +49,82 @@ type SearchResultGroupModel = {
   districtLabel: string;
   castLabel: string;
   posterUrl: string;
-  eventCount: number;
-  state: UserShowStatus | null;
+  state: string | null;
   detailLink: string;
-  events: SearchResultEventModel[];
+  events: EventItem[];
 };
 
-type SearchActiveChip = {
-  id: string;
-  label: string;
-  tone?: "muted" | "strong";
-};
-
-type SearchFilterSheetProps = {
-  isOpen: boolean;
-  draftFilters: SearchFilterState;
-  meta: SearchMetaModel;
-  onClose: () => void;
-  onApply: () => void;
-  onReset: () => void;
-  onChange: (partial: Partial<SearchFilterState>) => void;
-};
-
-type SearchCalendarDayButtonProps = {
-  cell: SearchCalendarCellModel;
-  onSelect: (cell: SearchCalendarCellModel) => void;
-};
-
-type SearchResultGroupCardProps = {
-  group: SearchResultGroupModel;
-};
-
-const SEARCH_WEEKDAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"];
-const EMPTY_FILTERS: SearchFilterState = {
-  keyword: "",
+const EMPTY_FILTERS: DatabaseFilterState = {
+  month: "",
   city: "",
   category: "",
-  district: "",
   venueName: "",
   showQuery: "",
   actorQuery: "",
 };
 
-function getDateValue(value: string) {
-  return new Date(`${value}T12:00:00`);
-}
-
-function toDateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function getMonthKey(dateKey: string) {
-  return dateKey.slice(0, 7);
-}
-
-function getMonthBounds(monthKey: string) {
-  const [year, month] = monthKey.split("-").map(Number);
-  const firstDate = new Date(year, month - 1, 1);
-  const lastDate = new Date(year, month, 0);
-  const startOffset = (firstDate.getDay() + 6) % 7;
-  const endOffset = 6 - ((lastDate.getDay() + 6) % 7);
-  const gridStart = new Date(firstDate);
-  const gridEnd = new Date(lastDate);
-  gridStart.setDate(firstDate.getDate() - startOffset);
-  gridEnd.setDate(lastDate.getDate() + endOffset);
-  return { gridStart, gridEnd };
-}
-
-function getMonthGridDateKeys(monthKey: string) {
-  const { gridStart, gridEnd } = getMonthBounds(monthKey);
-  const cursor = new Date(gridStart);
-  const keys: string[] = [];
-
-  while (cursor <= gridEnd) {
-    keys.push(toDateKey(cursor));
-    cursor.setDate(cursor.getDate() + 1);
-  }
-
-  return keys;
-}
-
-function formatMonthHeading(monthKey: string) {
-  const [year, month] = monthKey.split("-");
-  return `${year}年${Number(month)}月`;
-}
-
-function formatDateHeading(dateKey: string) {
-  const value = getDateValue(dateKey);
-  return `${value.getMonth() + 1}月${value.getDate()}日`;
-}
-
-function formatEventCountLabel(count: number) {
-  return `${count} 场`;
-}
-
-function formatTicketStateLabel(status?: string | null) {
-  return status?.trim() || "票务待确认";
-}
-
-function formatCastLabel(value?: string | null) {
-  return value?.trim() || "卡司信息待补充";
-}
-
-function normalizeText(value: string) {
-  return value.trim().toLocaleLowerCase("zh-CN").replace(/\s+/g, "");
-}
-
-function eventMatchesFilters(event: EventItem, filters: SearchFilterState) {
-  const quickQuery = normalizeText(filters.keyword);
-  const showQuery = normalizeText(filters.showQuery);
-  const actorQuery = normalizeText(filters.actorQuery);
-  const haystack = normalizeText(
-    [event.title, event.short_title, event.cast_text, event.city, event.venue_name, event.venue, event.district].join(" "),
-  );
-  const titleText = normalizeText(`${event.title} ${event.short_title}`);
-  const actorText = normalizeText(event.cast_text || "");
-
-  if (quickQuery && !haystack.includes(quickQuery)) {
-    return false;
-  }
-
-  if (showQuery && !titleText.includes(showQuery)) {
-    return false;
-  }
-
-  if (actorQuery && !actorText.includes(actorQuery)) {
-    return false;
-  }
-
-  return true;
-}
-
-function sortEvents(left: EventItem, right: EventItem) {
-  return `${left.date}T${left.time ?? "23:59"}`.localeCompare(`${right.date}T${right.time ?? "23:59"}`);
-}
-
-function buildCountsByDate(events: EventItem[]) {
-  const counts = new Map<string, number>();
-
-  for (const event of events) {
-    counts.set(event.date, (counts.get(event.date) ?? 0) + 1);
-  }
-
-  return counts;
-}
-
-function buildCalendarCells(
-  monthKey: string,
-  countsByDate: Map<string, number>,
-  selectedDate: string,
-  availableMonths: string[],
-  todayKey: string,
-) {
-  return getMonthGridDateKeys(monthKey).map((date) => ({
-    date,
-    dayLabel: String(getDateValue(date).getDate()),
-    count: countsByDate.get(date) ?? 0,
-    isOutsideMonth: !date.startsWith(`${monthKey}-`),
-    isToday: date === todayKey,
-    isSelected: date === selectedDate,
-    canSwitchMonth: availableMonths.includes(getMonthKey(date)),
-  })) satisfies SearchCalendarCellModel[];
-}
-
-function buildActiveChips(monthKey: string, filters: SearchFilterState, selectedDate: string) {
-  const chips: SearchActiveChip[] = [
-    {
-      id: "month",
-      label: formatMonthHeading(monthKey),
-    },
-  ];
-
-  if (filters.keyword) {
-    chips.push({ id: "keyword", label: `搜索：${filters.keyword}`, tone: "strong" });
-  }
-
-  if (filters.city) {
-    chips.push({ id: "city", label: `城市：${filters.city}`, tone: "muted" });
-  }
-
-  if (filters.district) {
-    chips.push({ id: "district", label: `地区：${filters.district}`, tone: "muted" });
-  }
-
-  if (filters.category) {
-    chips.push({ id: "category", label: `类型：${filters.category}`, tone: "muted" });
-  }
-
-  if (filters.venueName) {
-    chips.push({ id: "venue", label: `剧院：${filters.venueName}`, tone: "muted" });
-  }
-
-  if (filters.showQuery) {
-    chips.push({ id: "show", label: `剧目：${filters.showQuery}`, tone: "muted" });
-  }
-
-  if (filters.actorQuery) {
-    chips.push({ id: "actor", label: `演员：${filters.actorQuery}`, tone: "muted" });
-  }
-
-  if (selectedDate) {
-    chips.push({ id: "date", label: `日期：${formatDateHeading(selectedDate)}`, tone: "strong" });
-  }
-
-  return chips;
-}
-
 function buildResultGroups(events: EventItem[], showStateById: UserShowStateMap = {}) {
   const map = new Map<string, SearchResultGroupModel>();
 
-  for (const event of [...events].sort(sortEvents)) {
-    const currentGroup = map.get(event.show_id);
-
-    if (currentGroup) {
-      currentGroup.eventCount += 1;
-      currentGroup.events.push({
-        id: event.id,
-        dateLabel: formatDateHeading(event.date),
-        timeLabel: event.time || "时间待定",
-        venueLabel: event.venue_name || event.venue || "剧院待定",
-        priceLabel: event.price || "票价待更新",
-        statusLabel: formatTicketStateLabel(event.status),
-        bookingUrl: event.booking_url || event.detail_url,
-      });
+  for (const event of [...events].sort((left, right) => `${left.date}T${left.time ?? "23:59"}`.localeCompare(`${right.date}T${right.time ?? "23:59"}`))) {
+    const group = map.get(event.show_id);
+    if (group) {
+      group.events.push(event);
       continue;
     }
 
     map.set(event.show_id, {
       showId: event.show_id,
       title: event.short_title || event.title,
-      venueLabel: event.venue_name || event.venue || "剧院待定",
-      districtLabel: [event.city, event.district].filter(Boolean).join(" · ") || "城市待补充",
-      castLabel: formatCastLabel(event.cast_text),
+      venueLabel: event.venue_name || event.venue || "场馆待定",
+      districtLabel: [event.city, event.district].filter(Boolean).join(" / ") || "城市待补充",
+      castLabel: event.cast_text || "卡司待补充",
       posterUrl: event.poster_url,
-      eventCount: 1,
       state: showStateById[event.show_id]?.status ?? null,
       detailLink: `/shows/${encodeURIComponent(event.show_id)}`,
-      events: [
-        {
-          id: event.id,
-          dateLabel: formatDateHeading(event.date),
-          timeLabel: event.time || "时间待定",
-          venueLabel: event.venue_name || event.venue || "剧院待定",
-          priceLabel: event.price || "票价待更新",
-          statusLabel: formatTicketStateLabel(event.status),
-          bookingUrl: event.booking_url || event.detail_url,
-        },
-      ],
+      events: [event],
     });
   }
 
-  return [...map.values()].sort((left, right) => {
-    const leftFirstEvent = left.events[0];
-    const rightFirstEvent = right.events[0];
-    return `${leftFirstEvent.dateLabel} ${leftFirstEvent.timeLabel}`.localeCompare(
-      `${rightFirstEvent.dateLabel} ${rightFirstEvent.timeLabel}`,
-      "zh-CN",
-    );
-  });
+  return [...map.values()];
 }
 
-function SearchFilterSheet({
-  isOpen,
-  draftFilters,
-  meta,
-  onClose,
-  onApply,
-  onReset,
-  onChange,
-}: SearchFilterSheetProps) {
-  if (!isOpen) {
-    return null;
+function uniqueCastMembers(rows: BufferDraftRow[]) {
+  return [...new Set(rows.flatMap((row) => row.cast_members))];
+}
+
+function getRowStatusLabel(row: BufferDraftRow) {
+  switch (row.match_status) {
+    case "matched":
+      return "已匹配";
+    case "unmatched":
+      return "未匹配";
+    default:
+      return "无效";
   }
-
-  return (
-    <div className="search-filter-scrim" onClick={onClose}>
-      <section
-        className="search-filter-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label="检索条件"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="search-filter-sheet-head">
-          <div>
-            <p className="page-kicker">筛选条件</p>
-            <h2 className="search-filter-sheet-title">限制检索范围</h2>
-            <p className="page-subtitle">先限定城市与演出信息，再从月历缩到具体日期。</p>
-          </div>
-          <button type="button" className="ghost-button" onClick={onClose}>
-            关闭
-          </button>
-        </div>
-
-        <div className="search-filter-sheet-grid">
-          <label className="field-block">
-            <span className="field-label">城市</span>
-            <select
-              className="app-select"
-              value={draftFilters.city}
-              onChange={(event) => onChange({ city: event.target.value })}
-            >
-              <option value="">全部城市</option>
-              {meta.cities.map((city) => (
-                <option key={city} value={city}>
-                  {city}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field-block">
-            <span className="field-label">地区</span>
-            <select
-              className="app-select"
-              value={draftFilters.district}
-              onChange={(event) => onChange({ district: event.target.value })}
-            >
-              <option value="">全部地区</option>
-              {meta.districts.map((district) => (
-                <option key={district} value={district}>
-                  {district}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field-block">
-            <span className="field-label">类型</span>
-            <select
-              className="app-select"
-              value={draftFilters.category}
-              onChange={(event) => onChange({ category: event.target.value })}
-            >
-              <option value="">全部类型</option>
-              {meta.categories.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field-block">
-            <span className="field-label">剧院</span>
-            <select
-              className="app-select"
-              value={draftFilters.venueName}
-              onChange={(event) => onChange({ venueName: event.target.value })}
-            >
-              <option value="">全部剧院</option>
-              {meta.venues.map((venue) => (
-                <option key={venue} value={venue}>
-                  {venue}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field-block">
-            <span className="field-label">具体剧目</span>
-            <input
-              className="app-input"
-              value={draftFilters.showQuery}
-              onChange={(event) => onChange({ showQuery: event.target.value })}
-              placeholder="输入剧目名"
-            />
-          </label>
-
-          <label className="field-block">
-            <span className="field-label">具体演员</span>
-            <input
-              className="app-input"
-              value={draftFilters.actorQuery}
-              onChange={(event) => onChange({ actorQuery: event.target.value })}
-              placeholder="输入演员或卡司"
-            />
-          </label>
-        </div>
-
-        <div className="search-filter-sheet-actions">
-          <button type="button" className="ghost-button" onClick={onReset}>
-            重置抽屉条件
-          </button>
-          <button type="button" className="search-filter-apply-button" onClick={onApply}>
-            应用筛选
-          </button>
-        </div>
-      </section>
-    </div>
-  );
 }
 
-function SearchCalendarDayButton({ cell, onSelect }: SearchCalendarDayButtonProps) {
-  return (
-    <button
-      type="button"
-      className={`search-calendar-day ${cell.isOutsideMonth ? "is-outside-month" : ""} ${cell.isToday ? "is-today" : ""} ${
-        cell.isSelected ? "is-selected" : ""
-      } ${cell.count > 0 ? "has-results" : ""}`}
-      data-calendar-date={cell.date}
-      data-count={cell.count}
-      onClick={() => onSelect(cell)}
-      disabled={cell.isOutsideMonth && !cell.canSwitchMonth}
-    >
-      <span className="search-calendar-day-number">{cell.dayLabel}</span>
-      {cell.count > 0 ? <span className="search-calendar-day-count">{formatEventCountLabel(cell.count)}</span> : null}
-    </button>
-  );
+function getRowStatusClass(row: BufferDraftRow) {
+  switch (row.match_status) {
+    case "matched":
+      return "status-badge-bought";
+    case "unmatched":
+      return "status-badge-watch";
+    default:
+      return "status-badge-neutral";
+  }
 }
 
-function SearchResultGroupCard({ group }: SearchResultGroupCardProps) {
-  return (
-    <article className="search-result-group" data-show-id={group.showId}>
-      <div className="search-result-group-head">
-        <div className="search-result-poster-frame">
-          {group.posterUrl ? (
-            <img className="search-result-poster" src={group.posterUrl} alt={`${group.title} 海报`} />
-          ) : (
-            <div className="search-result-poster search-result-poster-fallback" aria-hidden="true">
-              {group.title.slice(0, 2)}
-            </div>
-          )}
-        </div>
-
-        <div className="search-result-group-copy">
-          <div className="search-result-group-top">
-            <div className="search-result-group-title-wrap">
-              <p className="search-result-group-title">{group.title}</p>
-              <p className="search-result-group-meta">
-                {group.districtLabel} · {group.venueLabel}
-              </p>
-            </div>
-            <ShowStateBadge status={group.state} />
-          </div>
-
-          <p className="search-result-group-cast">{group.castLabel}</p>
-
-          <div className="search-result-group-actions">
-            <span className="meta-pill">{group.eventCount} 场</span>
-            <Link className="ghost-link" to={group.detailLink}>
-              剧目详情
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      <div className="search-result-event-list">
-        {group.events.map((event) => (
-          <div key={event.id} className="search-result-event-row">
-            <div className="search-result-event-time">
-              <strong>{event.timeLabel}</strong>
-              <span>{event.dateLabel}</span>
-            </div>
-
-            <div className="search-result-event-meta">
-              <p>{event.venueLabel}</p>
-              <p>
-                {event.priceLabel} · {event.statusLabel}
-              </p>
-            </div>
-
-            <a className="ghost-link" href={event.bookingUrl} target="_blank" rel="noreferrer">
-              官方入口
-            </a>
-          </div>
-        ))}
-      </div>
-    </article>
-  );
+function sanitizeDraftRows(rows: BufferDraftRow[]) {
+  return rows.map((row) => ({
+    id: row.id,
+    normalized_title: row.normalized_title,
+    normalized_date: row.normalized_date,
+    normalized_time: row.normalized_time,
+    venue_name: row.venue_name,
+    cast_text: row.cast_text,
+    notes: row.notes,
+  }));
 }
 
 export function SearchScene({
@@ -540,357 +133,543 @@ export function SearchScene({
   showStateById = {},
   hasUnreadChanges = false,
   avatarTo = "/follow",
-  initialMonth,
-  initialCalendar = null,
+  isAuthenticated = false,
+  initialRawText = "",
+  initialDraft = null,
+  onCreateDraft,
+  onUpdateDraft,
+  onImportDraft,
 }: SearchSceneProps) {
-  const availableMonths = useMemo(
-    () => (meta.months.length ? meta.months : [getCurrentMonthKey()]),
-    [meta.months],
+  const [mode, setMode] = useState<"buffer" | "database">("buffer");
+  const [rawText, setRawText] = useState(initialRawText);
+  const [draft, setDraft] = useState<BufferDraft | null>(initialDraft);
+  const [draftRows, setDraftRows] = useState<BufferDraftRow[]>(initialDraft?.rows ?? []);
+  const [selectedRowIds, setSelectedRowIds] = useState<number[]>(
+    initialDraft?.rows.filter((row) => row.match_status !== "invalid").map((row) => row.id) ?? [],
   );
-  const currentMonthKey = getCurrentMonthKey();
-  const todayKey = getTodayKey();
-  const defaultMonth =
-    initialMonth ||
-    (availableMonths.includes(currentMonthKey) ? currentMonthKey : availableMonths[availableMonths.length - 1] || currentMonthKey);
-  const [month, setMonth] = useState(defaultMonth);
-  const [selectedDate, setSelectedDate] = useState("");
-  const [filters, setFilters] = useState<SearchFilterState>(EMPTY_FILTERS);
-  const [draftFilters, setDraftFilters] = useState<SearchFilterState>(EMPTY_FILTERS);
-  const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
-  const [calendar, setCalendar] = useState<CalendarResponse | null>(initialCalendar);
-  const [loading, setLoading] = useState(!initialCalendar);
-  const [error, setError] = useState("");
+  const [bufferError, setBufferError] = useState("");
+  const [bufferNotice, setBufferNotice] = useState("");
+  const [bufferSubmitting, setBufferSubmitting] = useState(false);
+  const [filters, setFilters] = useState<DatabaseFilterState>({
+    ...EMPTY_FILTERS,
+    month: meta.months[meta.months.length - 1] || "",
+  });
+  const [calendar, setCalendar] = useState<CalendarResponse | null>(null);
+  const [databaseLoading, setDatabaseLoading] = useState(true);
+  const [databaseError, setDatabaseError] = useState("");
 
-  const deferredKeyword = useDeferredValue(filters.keyword);
   const deferredShowQuery = useDeferredValue(filters.showQuery);
   const deferredActorQuery = useDeferredValue(filters.actorQuery);
 
-  const serverFilters = useMemo(
+  const databaseBrowseFilters = useMemo(
     () =>
       ({
-        month,
+        month: filters.month || undefined,
         city: filters.city || undefined,
         category: filters.category || undefined,
-        district: filters.district || undefined,
         venueName: filters.venueName || undefined,
+        showQuery: deferredShowQuery || undefined,
+        actorQuery: deferredActorQuery || undefined,
       }) satisfies BrowseFilters,
-    [filters.category, filters.city, filters.district, filters.venueName, month],
+    [deferredActorQuery, deferredShowQuery, filters.category, filters.city, filters.month, filters.venueName],
   );
 
   useEffect(() => {
     let cancelled = false;
+    setDatabaseLoading(true);
 
     client
-      .getCalendar(serverFilters)
+      .getCalendar(databaseBrowseFilters)
       .then((response) => {
         if (cancelled) {
           return;
         }
-
         setCalendar(response);
-        setError("");
+        setDatabaseError("");
       })
-      .catch((nextError: Error) => {
+      .catch((error: Error) => {
         if (cancelled) {
           return;
         }
-
         setCalendar(null);
-        setError(nextError.message);
+        setDatabaseError(error.message);
       })
       .finally(() => {
         if (!cancelled) {
-          setLoading(false);
+          setDatabaseLoading(false);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [client, serverFilters]);
+  }, [client, databaseBrowseFilters]);
 
-  const monthEvents = useMemo(
-    () =>
-      Object.values(calendar?.events_by_date ?? {})
-        .flat()
-        .sort(sortEvents),
-    [calendar],
+  const groupedResults = useMemo(
+    () => buildResultGroups(Object.values(calendar?.events_by_date ?? {}).flat(), showStateById),
+    [calendar?.events_by_date, showStateById],
+  );
+  const detectedPeople = useMemo(() => uniqueCastMembers(draftRows), [draftRows]);
+  const selectedRows = useMemo(
+    () => draftRows.filter((row) => selectedRowIds.includes(row.id) && row.match_status !== "invalid"),
+    [draftRows, selectedRowIds],
   );
 
-  const localFilters = useMemo(
-    () => ({
-      ...filters,
-      keyword: deferredKeyword,
-      showQuery: deferredShowQuery,
-      actorQuery: deferredActorQuery,
-    }),
-    [deferredActorQuery, deferredKeyword, deferredShowQuery, filters],
-  );
-
-  const monthFilteredEvents = useMemo(
-    () => monthEvents.filter((event) => eventMatchesFilters(event, localFilters)),
-    [localFilters, monthEvents],
-  );
-
-  const filterMeta = useMemo(() => {
-    const cityScopedEvents = draftFilters.city ? monthEvents.filter((event) => event.city === draftFilters.city) : monthEvents;
-    const districts = [...new Set(cityScopedEvents.map((event) => event.district).filter(Boolean))];
-    const venues = [...new Set(cityScopedEvents.map((event) => event.venue_name || event.venue).filter(Boolean))];
-
-    return {
-      ...meta,
-      districts: districts.length ? districts : meta.districts,
-      venues: venues.length ? venues : meta.venues,
-    } satisfies SearchMetaModel;
-  }, [draftFilters.city, meta, monthEvents]);
-
-  const visibleEvents = useMemo(
-    () => (selectedDate ? monthFilteredEvents.filter((event) => event.date === selectedDate) : monthFilteredEvents),
-    [monthFilteredEvents, selectedDate],
-  );
-
-  const countsByDate = useMemo(() => buildCountsByDate(monthFilteredEvents), [monthFilteredEvents]);
-  const calendarCells = useMemo(
-    () => buildCalendarCells(month, countsByDate, selectedDate, availableMonths, todayKey),
-    [availableMonths, countsByDate, month, selectedDate, todayKey],
-  );
-  const resultGroups = useMemo(() => buildResultGroups(visibleEvents, showStateById), [showStateById, visibleEvents]);
-  const activeChips = useMemo(() => buildActiveChips(month, filters, selectedDate), [filters, month, selectedDate]);
-
-  const groupCount = resultGroups.length;
-  const eventCount = visibleEvents.length;
-  const monthIndex = availableMonths.indexOf(month);
-  const canGoPrev = monthIndex > 0;
-  const canGoNext = monthIndex >= 0 && monthIndex < availableMonths.length - 1;
-  const hasAnyFilter = Boolean(
-    filters.keyword ||
-      filters.city ||
-      filters.category ||
-      filters.district ||
-      filters.venueName ||
-      filters.showQuery ||
-      filters.actorQuery ||
-      selectedDate,
-  );
-
-  const openFilterSheet = () => {
-    setDraftFilters(filters);
-    setIsFilterSheetOpen(true);
-  };
-
-  const resetAllFilters = () => {
-    const shouldRefetch = Boolean(filters.city || filters.category || filters.district || filters.venueName);
-    if (shouldRefetch) {
-      setLoading(true);
+  const createDraft = async () => {
+    if (!isAuthenticated || !onCreateDraft) {
+      setBufferError("请先登录，再把 Buffer 导入链路接到你的个人账户。");
+      return;
     }
-    setFilters(EMPTY_FILTERS);
-    setDraftFilters(EMPTY_FILTERS);
-    setSelectedDate("");
-  };
-
-  const applyDraftFilters = () => {
-    const shouldRefetch =
-      draftFilters.city !== filters.city ||
-      draftFilters.category !== filters.category ||
-      draftFilters.district !== filters.district ||
-      draftFilters.venueName !== filters.venueName;
-    if (shouldRefetch) {
-      setLoading(true);
-    }
-    setFilters((current) => ({
-      ...current,
-      city: draftFilters.city,
-      category: draftFilters.category,
-      district: draftFilters.district,
-      venueName: draftFilters.venueName,
-      showQuery: draftFilters.showQuery,
-      actorQuery: draftFilters.actorQuery,
-    }));
-    setIsFilterSheetOpen(false);
-  };
-
-  const changeMonth = (nextMonth: string, nextSelectedDate = "") => {
-    if (!availableMonths.includes(nextMonth)) {
+    if (!rawText.trim()) {
+      setBufferError("先贴一段半结构化排期文本。");
       return;
     }
 
-    setLoading(true);
-    startTransition(() => {
-      setMonth(nextMonth);
-      setSelectedDate(nextSelectedDate);
-    });
+    setBufferSubmitting(true);
+    setBufferError("");
+    setBufferNotice("");
+    try {
+      const nextDraft = await onCreateDraft(rawText);
+      setDraft(nextDraft);
+      setDraftRows(nextDraft.rows);
+      setSelectedRowIds(nextDraft.rows.filter((row) => row.match_status !== "invalid").map((row) => row.id));
+      setBufferNotice("解析完成，先做列表校对，再决定导入哪些场次。");
+    } catch (error) {
+      setBufferError(error instanceof Error ? error.message : "解析失败");
+    } finally {
+      setBufferSubmitting(false);
+    }
   };
 
-  const handleCalendarSelect = (cell: SearchCalendarCellModel) => {
-    if (cell.isOutsideMonth) {
-      const nextMonth = getMonthKey(cell.date);
-      changeMonth(nextMonth, availableMonths.includes(nextMonth) ? cell.date : "");
+  const saveDraftReview = async () => {
+    if (!draft || !onUpdateDraft) {
       return;
     }
 
-    startTransition(() => {
-      setSelectedDate((current) => (current === cell.date ? "" : cell.date));
-    });
+    setBufferSubmitting(true);
+    setBufferError("");
+    try {
+      const nextDraft = await onUpdateDraft(draft.id, draftRows);
+      setDraft(nextDraft);
+      setDraftRows(nextDraft.rows);
+      setBufferNotice("校对结果已保存，下面的轻矩阵也已经同步刷新。");
+    } catch (error) {
+      setBufferError(error instanceof Error ? error.message : "保存失败");
+    } finally {
+      setBufferSubmitting(false);
+    }
   };
 
-  const resultsTitle = selectedDate ? formatDateHeading(selectedDate) : formatMonthHeading(month);
-  const resultsSubtitle = selectedDate
-    ? "已缩到所选日期，下方只保留这一天符合条件的剧目与场次。"
-    : "按当前月份与筛选条件汇总结果，点日期后可以再缩到单日。";
+  const importRows = async () => {
+    if (!draft || !onImportDraft || !selectedRowIds.length) {
+      return;
+    }
+
+    setBufferSubmitting(true);
+    setBufferError("");
+    try {
+      await onImportDraft(draft.id, selectedRowIds);
+      setBufferNotice("已导入到你的 event 级想看列表。现在可以去 Calendar / 票夹继续承接。");
+    } catch (error) {
+      setBufferError(error instanceof Error ? error.message : "导入失败");
+    } finally {
+      setBufferSubmitting(false);
+    }
+  };
 
   return (
-    <section className="page search-discovery-page">
-      <section className="search-discovery-shell">
-        <section className="search-stage-panel search-stage-top">
-          <header className="search-stage-header">
-            <div>
-              <p className="page-kicker">找场次</p>
-              <h1 className="page-title search-stage-title">按月检索你要去看的场次</h1>
-              <p className="page-subtitle search-stage-subtitle">
-                先限定地区、类型和人物，再从月历里缩到某一天，最后直接进入剧目详情或官方入口。
-              </p>
+    <section className="page search-buffer-page">
+      <section className="search-buffer-hero card section-card">
+        <header className="search-buffer-hero-head">
+          <div>
+            <p className="page-kicker">Buffer MVP</p>
+            <h1 className="page-title">把半结构化排期文本先洗成可确认的 event 列表</h1>
+            <p className="page-subtitle">
+              这轮先做文本粘贴、列表校对、轻矩阵确认和 event 级导入。图片 OCR、重型矩阵和多草稿管理先不动。
+            </p>
+          </div>
+
+          <AvatarEntry
+            to={avatarTo}
+            ariaLabel="打开账户页"
+            hasUnread={hasUnreadChanges}
+            className="search-header-avatar"
+          />
+        </header>
+
+        <div className="segmented">
+          <button
+            type="button"
+            className={`segment-button ${mode === "buffer" ? "is-active" : ""}`}
+            onClick={() => startTransition(() => setMode("buffer"))}
+          >
+            Buffer 输入
+          </button>
+          <button
+            type="button"
+            className={`segment-button ${mode === "database" ? "is-active" : ""}`}
+            onClick={() => startTransition(() => setMode("database"))}
+          >
+            数据库检索
+          </button>
+        </div>
+      </section>
+
+      {mode === "buffer" ? (
+        <>
+          <section className="card section-card">
+            <div className="section-title-row">
+              <div>
+                <p className="page-kicker">Step 1</p>
+                <h3 className="section-title">文本粘贴</h3>
+                <p className="page-subtitle">只吃半结构化排期文案，不做 OCR。每行尽量包含 title / date / time / venue / cast。</p>
+              </div>
             </div>
 
-            <AvatarEntry
-              to={avatarTo}
-              ariaLabel="打开个人中心"
-              hasUnread={hasUnreadChanges}
-              className="search-header-avatar"
+            <textarea
+              className="buffer-textarea"
+              value={rawText}
+              onChange={(event) => setRawText(event.target.value)}
+              placeholder={"Hamlet 2026-04-12 19:30 @ Capital Theatre cast: Alice / Bob\nCherry Orchard 2026-05-02 20:00 @ Poly Theatre cast: Zhang / Li"}
             />
-          </header>
 
-          <div className="search-toolbar">
-            <label className="search-query-field">
-              <span className="field-label">快速搜索</span>
+            {!isAuthenticated ? (
+              <div className="empty-state">登录后才能创建 draft 和导入个人场次。公开浏览和数据库检索仍然可以继续使用。</div>
+            ) : null}
+
+            <div className="card-actions">
+              <button type="button" className="primary-action-button" onClick={createDraft} disabled={bufferSubmitting}>
+                {bufferSubmitting ? "解析中..." : "创建 Buffer draft"}
+              </button>
+            </div>
+          </section>
+
+          {bufferError ? <p className="inline-error">{bufferError}</p> : null}
+          {bufferNotice ? <p className="save-success-copy">{bufferNotice}</p> : null}
+
+          {draft ? (
+            <section className="card section-card">
+              <div className="section-title-row">
+                <div>
+                  <p className="page-kicker">Step 2</p>
+                  <h3 className="section-title">列表校对</h3>
+                  <p className="page-subtitle">你确认的是具体场次，不是抽象剧目。未匹配行也允许保留并导入。</p>
+                </div>
+                <span className="meta-pill">{draftRows.length} 行</span>
+              </div>
+
+              <div className="buffer-row-stack">
+                {draftRows.map((row) => {
+                  const checked = selectedRowIds.includes(row.id);
+                  return (
+                    <article key={row.id} className="buffer-row-card">
+                      <div className="buffer-row-head">
+                        <label className="buffer-row-check">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={row.match_status === "invalid"}
+                            onChange={(event) =>
+                              setSelectedRowIds((current) =>
+                                event.target.checked ? [...current, row.id] : current.filter((item) => item !== row.id),
+                              )
+                            }
+                          />
+                          <span>保留</span>
+                        </label>
+                        <span className={`status-badge ${getRowStatusClass(row)}`}>{getRowStatusLabel(row)}</span>
+                      </div>
+
+                      <div className="buffer-row-grid">
+                        <label className="field-block">
+                          <span className="field-label">Title</span>
+                          <input
+                            className="app-input"
+                            value={row.normalized_title}
+                            onChange={(event) =>
+                              setDraftRows((current) =>
+                                current.map((item) =>
+                                  item.id === row.id ? { ...item, normalized_title: event.target.value } : item,
+                                ),
+                              )
+                            }
+                          />
+                        </label>
+
+                        <label className="field-block">
+                          <span className="field-label">Date</span>
+                          <input
+                            className="app-input"
+                            value={row.normalized_date}
+                            onChange={(event) =>
+                              setDraftRows((current) =>
+                                current.map((item) =>
+                                  item.id === row.id ? { ...item, normalized_date: event.target.value } : item,
+                                ),
+                              )
+                            }
+                          />
+                        </label>
+
+                        <label className="field-block">
+                          <span className="field-label">Time</span>
+                          <input
+                            className="app-input"
+                            value={row.normalized_time}
+                            onChange={(event) =>
+                              setDraftRows((current) =>
+                                current.map((item) =>
+                                  item.id === row.id ? { ...item, normalized_time: event.target.value } : item,
+                                ),
+                              )
+                            }
+                          />
+                        </label>
+
+                        <label className="field-block">
+                          <span className="field-label">Venue</span>
+                          <input
+                            className="app-input"
+                            value={row.venue_name}
+                            onChange={(event) =>
+                              setDraftRows((current) =>
+                                current.map((item) => (item.id === row.id ? { ...item, venue_name: event.target.value } : item)),
+                              )
+                            }
+                          />
+                        </label>
+
+                        <label className="field-block">
+                          <span className="field-label">Cast</span>
+                          <input
+                            className="app-input"
+                            value={row.cast_text}
+                            onChange={(event) =>
+                              setDraftRows((current) =>
+                                current.map((item) => (item.id === row.id ? { ...item, cast_text: event.target.value } : item)),
+                              )
+                            }
+                          />
+                        </label>
+
+                        <label className="field-block">
+                          <span className="field-label">Notes</span>
+                          <input
+                            className="app-input"
+                            value={row.notes}
+                            onChange={(event) =>
+                              setDraftRows((current) =>
+                                current.map((item) => (item.id === row.id ? { ...item, notes: event.target.value } : item)),
+                              )
+                            }
+                          />
+                        </label>
+                      </div>
+
+                      {row.canonical_event ? (
+                        <p className="page-subtitle">
+                          已匹配主库：{row.canonical_event.short_title || row.canonical_event.title} / {row.canonical_event.date} /{" "}
+                          {row.canonical_event.time || "时间待定"}
+                        </p>
+                      ) : null}
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="card-actions">
+                <button type="button" className="ghost-button" onClick={saveDraftReview} disabled={bufferSubmitting}>
+                  保存校对结果
+                </button>
+              </div>
+            </section>
+          ) : null}
+
+          {draft ? (
+            <section className="card section-card">
+              <div className="section-title-row">
+                <div>
+                  <p className="page-kicker">Step 3</p>
+                  <h3 className="section-title">简化矩阵</h3>
+                  <p className="page-subtitle">这里只做“卡司是否出现”的轻矩阵。没有卡司的行不拦你，可以直接保留列表勾选。</p>
+                </div>
+              </div>
+
+              {detectedPeople.length ? (
+                <div className="buffer-matrix-wrap">
+                  <table className="buffer-matrix">
+                    <thead>
+                      <tr>
+                        <th>卡司</th>
+                        {selectedRows.map((row) => (
+                          <th key={row.id}>{row.normalized_title || `Row ${row.sort_order + 1}`}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detectedPeople.map((person) => (
+                        <tr key={person}>
+                          <td>{person}</td>
+                          {selectedRows.map((row) => (
+                            <td key={`${person}-${row.id}`}>{row.cast_members.includes(person) ? "✓" : ""}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="empty-state">这批解析结果里没有稳定卡司字段，当前轮次会退化成列表勾选，不阻塞导入。</div>
+              )}
+            </section>
+          ) : null}
+
+          {draft ? (
+            <section className="card section-card">
+              <div className="section-title-row">
+                <div>
+                  <p className="page-kicker">Step 4</p>
+                  <h3 className="section-title">导入确认</h3>
+                  <p className="page-subtitle">导入默认写成 watch。已匹配行会连到主库 event，未匹配行会作为个人场次保留。</p>
+                </div>
+                <span className="meta-pill">{selectedRowIds.length} 条待导入</span>
+              </div>
+
+              <div className="buffer-import-stack">
+                {selectedRows.map((row) => (
+                  <article key={row.id} className="buffer-import-card">
+                    <strong>{row.normalized_title || "未命名场次"}</strong>
+                    <span>
+                      {row.normalized_date || "日期待定"} {row.normalized_time || ""}
+                    </span>
+                    <small>{row.venue_name || "场馆待定"}</small>
+                  </article>
+                ))}
+              </div>
+
+              <div className="card-actions card-actions-split">
+                <button type="button" className="primary-action-button" onClick={importRows} disabled={bufferSubmitting || !selectedRowIds.length}>
+                  {bufferSubmitting ? "导入中..." : "导入为想看"}
+                </button>
+                <Link className="ghost-link" to="/calendar">
+                  去 Calendar 查看承接
+                </Link>
+              </div>
+            </section>
+          ) : null}
+        </>
+      ) : (
+        <section className="card section-card">
+          <div className="section-title-row">
+            <div>
+              <p className="page-kicker">Database</p>
+              <h3 className="section-title">公开数据库检索</h3>
+              <p className="page-subtitle">旧搜索壳保留为次模式，用来对照主库现有场次，不再承担产品主叙事。</p>
+            </div>
+          </div>
+
+          <div className="buffer-database-filters">
+            <label className="field-block">
+              <span className="field-label">月份</span>
+              <select className="app-select" value={filters.month} onChange={(event) => setFilters((current) => ({ ...current, month: event.target.value }))}>
+                <option value="">全部月份</option>
+                {meta.months.map((month) => (
+                  <option key={month} value={month}>
+                    {month}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="field-block">
+              <span className="field-label">城市</span>
+              <select className="app-select" value={filters.city} onChange={(event) => setFilters((current) => ({ ...current, city: event.target.value }))}>
+                <option value="">全部城市</option>
+                {meta.cities.map((city) => (
+                  <option key={city} value={city}>
+                    {city}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="field-block">
+              <span className="field-label">剧目</span>
               <input
-                className="app-input search-query-input"
-                value={filters.keyword}
-                onChange={(event) => setFilters((current) => ({ ...current, keyword: event.target.value }))}
-                placeholder="搜剧目、演员、剧院"
+                className="app-input"
+                value={filters.showQuery}
+                onChange={(event) => setFilters((current) => ({ ...current, showQuery: event.target.value }))}
+                placeholder="搜索剧目"
               />
             </label>
 
-            <div className="search-toolbar-actions">
-              <button type="button" className="ghost-button" onClick={openFilterSheet}>
-                筛选条件
-              </button>
-              {hasAnyFilter ? (
-                <button type="button" className="ghost-button" onClick={resetAllFilters}>
-                  清空条件
-                </button>
-              ) : null}
-            </div>
+            <label className="field-block">
+              <span className="field-label">演员 / 卡司</span>
+              <input
+                className="app-input"
+                value={filters.actorQuery}
+                onChange={(event) => setFilters((current) => ({ ...current, actorQuery: event.target.value }))}
+                placeholder="搜索演员"
+              />
+            </label>
           </div>
 
-          <div className="scroll-row search-active-chip-row" aria-label="当前检索条件">
-            {activeChips.map((chip) => (
-              <span
-                key={chip.id}
-                className={`meta-pill ${chip.tone === "strong" ? "" : "meta-pill-muted"}`.trim()}
-              >
-                {chip.label}
-              </span>
-            ))}
-          </div>
-        </section>
+          {databaseLoading ? <p className="loading-copy">正在检索数据库...</p> : null}
+          {databaseError ? <p className="inline-error">{databaseError}</p> : null}
 
-        <section className="search-stage-panel search-calendar-panel">
-          <div className="search-calendar-head">
-            <button type="button" className="ghost-button" onClick={() => changeMonth(availableMonths[monthIndex - 1])} disabled={!canGoPrev}>
-              上月
-            </button>
-
-            <div className="search-calendar-heading">
-              <p className="page-kicker">月历</p>
-              <h2 className="search-calendar-title">{formatMonthHeading(month)}</h2>
-              <p className="page-subtitle">中间月历保持原生态排列，用来查看整月分布并二次收口到某一天。</p>
-            </div>
-
-            <button type="button" className="ghost-button" onClick={() => changeMonth(availableMonths[monthIndex + 1])} disabled={!canGoNext}>
-              下月
-            </button>
-          </div>
-
-          <div className="search-calendar-weekdays" aria-hidden="true">
-            {SEARCH_WEEKDAY_LABELS.map((label) => (
-              <span key={label}>{label}</span>
-            ))}
-          </div>
-
-          <div className="search-calendar-grid">
-            {calendarCells.map((cell) => (
-              <SearchCalendarDayButton key={cell.date} cell={cell} onSelect={handleCalendarSelect} />
-            ))}
-          </div>
-        </section>
-
-        <section className="search-stage-panel search-results-panel">
-          <div className="search-results-head">
-            <div>
-              <p className="page-kicker">剧目索引</p>
-              <h2 className="search-results-title">{resultsTitle}</h2>
-              <p className="page-subtitle">{resultsSubtitle}</p>
-            </div>
-
-            <div className="search-results-metrics">
-              <span className="meta-pill">{groupCount} 个剧目</span>
-              <span className="meta-pill meta-pill-muted">{eventCount} 场结果</span>
-            </div>
-          </div>
-
-          {loading ? <p className="loading-copy">正在整理这个月的场次索引...</p> : null}
-          {error ? <p className="inline-error">检索页加载失败：{error}</p> : null}
-
-          {!loading && !error && !resultGroups.length ? (
-            <div className="empty-state">
-              当前月份在这组条件下还没有匹配结果。你可以改筛选条件，或者点月历里的其他日期继续缩小范围。
-            </div>
+          {!databaseLoading && !databaseError && !groupedResults.length ? (
+            <div className="empty-state">当前条件下没有找到公开场次。</div>
           ) : null}
 
-          {!loading && !error && resultGroups.length ? (
-            <div className="search-results-stack">
-              {resultGroups.map((group) => (
-                <SearchResultGroupCard key={group.showId} group={group} />
+          {!databaseLoading && !databaseError && groupedResults.length ? (
+            <div className="buffer-database-stack">
+              {groupedResults.map((group) => (
+                <article key={group.showId} className="buffer-database-card">
+                  <div className="buffer-database-card-head">
+                    <div>
+                      <p className="event-title">{group.title}</p>
+                      <p className="event-meta">
+                        {group.districtLabel} / {group.venueLabel}
+                      </p>
+                    </div>
+                    <ShowStateBadge status={group.state as "watch" | "bought" | "seen" | null} />
+                  </div>
+
+                  <p className="page-subtitle">{group.castLabel}</p>
+
+                  <div className="buffer-event-mini-list">
+                    {group.events.map((event) => (
+                      <div key={event.id} className="buffer-event-mini-row">
+                        <span>
+                          {event.date} {event.time || "时间待定"}
+                        </span>
+                        <small>{event.price || "票价待更新"}</small>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="card-actions">
+                    <Link className="ghost-link" to={group.detailLink}>
+                      查看详情
+                    </Link>
+                    {group.events[0]?.booking_url ? (
+                      <a className="ghost-link" href={group.events[0].booking_url} target="_blank" rel="noreferrer">
+                        官方购票
+                      </a>
+                    ) : null}
+                  </div>
+                </article>
               ))}
             </div>
           ) : null}
         </section>
-      </section>
-
-      <SearchFilterSheet
-        isOpen={isFilterSheetOpen}
-        draftFilters={draftFilters}
-        meta={filterMeta}
-        onClose={() => setIsFilterSheetOpen(false)}
-        onApply={applyDraftFilters}
-        onReset={() =>
-          setDraftFilters((current) => ({
-            ...current,
-            city: "",
-            category: "",
-            district: "",
-            venueName: "",
-            showQuery: "",
-            actorQuery: "",
-          }))
-        }
-        onChange={(partial) =>
-          setDraftFilters((current) => {
-            const next = { ...current, ...partial };
-            if ("city" in partial && partial.city !== current.city) {
-              next.district = "";
-              next.venueName = "";
-            }
-            return next;
-          })
-        }
-      />
+      )}
     </section>
   );
 }
 
 export function CalendarPage() {
-  const { meta, showStateById } = useAppShellContext();
+  const { meta, showStateById, isAuthenticated, refreshEventSelections } = useAppShellContext();
 
   const client = useMemo<SearchDataClient>(
     () => ({
@@ -900,7 +679,7 @@ export function CalendarPage() {
   );
 
   if (!meta) {
-    return <p className="loading-copy">正在准备检索页...</p>;
+    return <p className="loading-copy">正在准备 Buffer 页面...</p>;
   }
 
   return (
@@ -915,6 +694,13 @@ export function CalendarPage() {
       client={client}
       showStateById={showStateById}
       hasUnreadChanges={(meta.stats.recent_change_count ?? 0) > 0}
+      isAuthenticated={isAuthenticated}
+      onCreateDraft={(rawText) => api.createBufferDraft(rawText)}
+      onUpdateDraft={(draftId, rows) => api.updateBufferDraft(draftId, { rows: sanitizeDraftRows(rows) })}
+      onImportDraft={async (draftId, rowIds) => {
+        await api.importBufferDraft(draftId, rowIds, "watch");
+        await refreshEventSelections();
+      }}
     />
   );
 }

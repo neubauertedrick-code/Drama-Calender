@@ -317,7 +317,9 @@ export type ThemeDefinition = {
   tokens: ThemeTokens;
 };
 
-export type UserShowStatus = "watch" | "bought" | "seen";
+export type EventSelectionStatus = "watch" | "bought" | "seen";
+
+export type UserShowStatus = EventSelectionStatus;
 
 export type UserShowState = {
   status: UserShowStatus;
@@ -331,6 +333,91 @@ export type UserPreferences = {
   preferred_districts: string[];
   followed_people: string[];
   preferred_categories: string[];
+};
+
+export type AuthUser = {
+  id: number;
+  email: string;
+  preferences: UserPreferences;
+  theme_id: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AuthSession = {
+  access_token: string;
+  token_type: string;
+  user: AuthUser;
+};
+
+export type BufferDraftRow = {
+  id: number;
+  raw_line: string;
+  normalized_title: string;
+  normalized_date: string;
+  normalized_time: string;
+  venue_name: string;
+  cast_text: string;
+  notes: string;
+  matched_event_id: string | null;
+  match_status: "matched" | "unmatched" | "invalid";
+  match_score: number;
+  sort_order: number;
+  canonical_event: EventItem | null;
+  cast_members: string[];
+};
+
+export type BufferDraft = {
+  id: number;
+  raw_text: string;
+  parse_status: string;
+  created_at: string;
+  updated_at: string;
+  rows: BufferDraftRow[];
+  detected_people: string[];
+};
+
+export type BufferDraftSummary = {
+  id: number;
+  parse_status: string;
+  created_at: string;
+  updated_at: string;
+  row_count: number;
+  matched_count: number;
+  unmatched_count: number;
+  invalid_count: number;
+  raw_text_preview: string;
+};
+
+export type UserEventSelection = {
+  id: number;
+  canonical_event_id: string | null;
+  source_draft_row_id: number | null;
+  status: EventSelectionStatus;
+  title_snapshot: string;
+  date_snapshot: string;
+  time_snapshot: string | null;
+  venue_snapshot: string;
+  city_snapshot: string;
+  district_snapshot: string;
+  cast_snapshot: string;
+  created_at: string;
+  updated_at: string;
+  canonical_event: EventItem | null;
+};
+
+export type BufferImportResponse = {
+  draft: BufferDraft;
+  imported_count: number;
+  selections: UserEventSelection[];
+};
+
+export type MeSettingsResponse = {
+  user: AuthUser;
+};
+
+export type EventSelectionsResponse = {
+  selections: UserEventSelection[];
 };
 
 export type PersonalCalendarView = "list" | "overview" | "week";
@@ -490,13 +577,25 @@ export type AppShellContext = {
   meta: MetaResponse | null;
   metaLoading: boolean;
   metaError: string;
+  authLoading: boolean;
+  isAuthenticated: boolean;
+  authUser: AuthUser | null;
+  eventSelectionsLoading: boolean;
+  userEventSelections: UserEventSelection[];
   showStateById: UserShowStateMap;
   preferences: UserPreferences;
   getShowState: (showId: string) => UserShowState | null;
   getShowStatus: (showId: string) => UserShowStatus | null;
+  getEventSelectionByEventId: (eventId: string) => UserEventSelection | null;
   setShowStatus: (showId: string, status: UserShowStatus) => void;
   clearShowStatus: (showId: string) => void;
   setPreferences: (preferences: UserPreferences) => void;
+  register: (email: string, password: string) => Promise<AuthSession>;
+  login: (email: string, password: string) => Promise<AuthSession>;
+  logout: () => void;
+  saveSettings: (payload: { preferences?: UserPreferences; theme_id?: string }) => Promise<AuthUser>;
+  refreshEventSelections: (filters?: { month?: string; status?: EventSelectionStatus }) => Promise<UserEventSelection[]>;
+  updateEventSelectionStatus: (selectionId: number, status: EventSelectionStatus) => Promise<UserEventSelection>;
   watchlistShowIds: string[];
   toggleWatchlist: (showId: string) => void;
 };

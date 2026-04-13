@@ -68,7 +68,14 @@ function sortSignals(signals: SignalItem[]) {
 
 export function ShowDetailPage() {
   const { showId = "" } = useParams();
-  const { getShowStatus, setShowStatus, clearShowStatus } = useAppShellContext();
+  const {
+    isAuthenticated,
+    getShowStatus,
+    getEventSelectionByEventId,
+    setShowStatus,
+    clearShowStatus,
+    updateEventSelectionStatus,
+  } = useAppShellContext();
   const [response, setResponse] = useState<ShowDetailResponse | null>(null);
   const [error, setError] = useState("");
 
@@ -142,20 +149,20 @@ export function ShowDetailPage() {
     return (
       <section className="page">
         <section className="card section-card">
-          <p className="loading-copy">正在整理这场演出的场次、票务与变化…</p>
+          <p className="loading-copy">正在整理这场演出的场次、票务与变化...</p>
         </section>
       </section>
     );
   }
 
   const { show, changes } = response;
-  const activeStatus = getShowStatus(show.id);
+  const activeShowStatus = getShowStatus(show.id);
 
   return (
     <section className="page">
       <section className="card section-card detail-header-card">
         <Link className="ghost-link" to="/calendar">
-          返回剧历
+          返回月历
         </Link>
 
         <div className="detail-header">
@@ -174,10 +181,10 @@ export function ShowDetailPage() {
             <h2 className="detail-title">{show.short_title || show.title}</h2>
             <p className="detail-subtitle">
               {show.venue_name || show.venue_summary || "场馆待定"}
-              {show.district ? ` · ${show.district}` : ""}
+              {show.district ? ` / ${show.district}` : ""}
             </p>
             <p className="detail-summary">
-              {show.next_event_label || "场次待定"} · {formatPriceSummary(show.price_summary)} · {formatStatusSummary(show.status_summary)}
+              {show.next_event_label || "场次待定"} / {formatPriceSummary(show.price_summary)} / {formatStatusSummary(show.status_summary)}
             </p>
             <p className="detail-description">{formatCastSummary(show.cast_text)}</p>
 
@@ -197,12 +204,18 @@ export function ShowDetailPage() {
             </div>
 
             <div className="detail-status-row">
-              <ShowStateBadge status={activeStatus} />
-              <ShowStateActions
-                activeStatus={activeStatus}
-                onSelect={(status) => setShowStatus(show.id, status)}
-                onClear={() => clearShowStatus(show.id)}
-              />
+              <ShowStateBadge status={activeShowStatus} />
+              {isAuthenticated ? (
+                <p className="page-subtitle detail-status-note">
+                  登录用户现在按 event 级状态管理。下面每一场会显示自己的状态，不再用 show 级按钮一把改完。
+                </p>
+              ) : (
+                <ShowStateActions
+                  activeStatus={activeShowStatus}
+                  onSelect={(status) => setShowStatus(show.id, status)}
+                  onClear={() => clearShowStatus(show.id)}
+                />
+              )}
             </div>
 
             <div className="card-actions">
@@ -222,40 +235,62 @@ export function ShowDetailPage() {
       <section className="card section-card">
         <div className="section-title-row">
           <div>
-            <p className="page-kicker">最近场次</p>
-            <h3 className="section-title">先看什么时候能去</h3>
+            <p className="page-kicker">场次</p>
+            <h3 className="section-title">按 event 看状态</h3>
           </div>
         </div>
 
         {!sortedEvents.length ? (
-          <div className="empty-state">当前还没有整理出可展示的场次信息。</div>
+          <div className="empty-state">当前还没有可展示的场次信息。</div>
         ) : (
           <div className="stack-list">
-            {sortedEvents.map((event) => (
-              <article key={event.id} className="event-card detail-event-card">
-                <div className="event-card-top">
-                  <div>
-                    <p className="event-title">{formatDateTimeLabel(event.date, event.time)}</p>
-                    <p className="event-meta">{event.short_title || event.title}</p>
+            {sortedEvents.map((event) => {
+              const selection = getEventSelectionByEventId(event.id);
+              return (
+                <article key={event.id} className="event-card detail-event-card">
+                  <div className="event-card-top">
+                    <div>
+                      <p className="event-title">{formatDateTimeLabel(event.date, event.time)}</p>
+                      <p className="event-meta">{event.short_title || event.title}</p>
+                    </div>
+                    <ShowStateBadge status={selection?.status ?? null} />
                   </div>
-                  <ShowStateBadge status={activeStatus} />
-                </div>
 
-                <p className="event-meta">
-                  {event.venue_name || event.venue || "场馆待定"}
-                  {event.district ? ` · ${event.district}` : ""}
-                </p>
-                <p className="event-meta">
-                  {event.price || "票价待更新"} · {event.status || "票务状态待确认"}
-                </p>
+                  <p className="event-meta">
+                    {event.venue_name || event.venue || "场馆待定"}
+                    {event.district ? ` / ${event.district}` : ""}
+                  </p>
+                  <p className="event-meta">
+                    {event.price || "票价待更新"} / {event.status || "票务状态待确认"}
+                  </p>
 
-                <div className="card-actions">
-                  <a className="ghost-link" href={event.booking_url || event.detail_url} target="_blank" rel="noreferrer">
-                    打开购票
-                  </a>
-                </div>
-              </article>
-            ))}
+                  {isAuthenticated ? (
+                    selection ? (
+                      <div className="card-actions card-actions-split">
+                        <ShowStateActions
+                          compact
+                          activeStatus={selection.status}
+                          onSelect={(status) => {
+                            void updateEventSelectionStatus(selection.id, status);
+                          }}
+                        />
+                        <a className="ghost-link" href={event.booking_url || event.detail_url} target="_blank" rel="noreferrer">
+                          打开购票
+                        </a>
+                      </div>
+                    ) : (
+                      <div className="empty-inline-note">这场还没有进入你的个人列表。先从 Buffer 导入后，再回来升级状态。</div>
+                    )
+                  ) : (
+                    <div className="card-actions">
+                      <a className="ghost-link" href={event.booking_url || event.detail_url} target="_blank" rel="noreferrer">
+                        打开购票
+                      </a>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
@@ -265,7 +300,7 @@ export function ShowDetailPage() {
           <div>
             <p className="page-kicker">多平台票务</p>
             <h3 className="section-title">同场次并排比较</h3>
-            <p className="page-subtitle">日期和时间优先作为主数据，平台价格与售罄状态单独保留。</p>
+            <p className="page-subtitle">日期和时间仍然作为主数据，平台价格与售罄状态单独保留。</p>
           </div>
         </div>
 
@@ -280,7 +315,7 @@ export function ShowDetailPage() {
                     <p className="event-title">{formatDateTimeLabel(event.date, event.time)}</p>
                     <p className="event-meta">
                       {event.venue_name || event.venue || "场馆待定"}
-                      {event.district ? ` · ${event.district}` : ""}
+                      {event.district ? ` / ${event.district}` : ""}
                     </p>
                   </div>
                   <span className="status-badge status-badge-neutral">{offers.length} 个平台</span>
@@ -296,7 +331,7 @@ export function ShowDetailPage() {
 
                       <p className="event-meta">{offer.price_summary || "票价待更新"}</p>
                       <p className="event-meta">{formatTicketTierSummary(offer)}</p>
-                      <p className="event-meta">抓取时间 · {formatCapturedAt(offer.captured_at)}</p>
+                      <p className="event-meta">抓取时间 / {formatCapturedAt(offer.captured_at)}</p>
 
                       <div className="link-row">
                         <a className="ghost-link" href={offer.booking_url} target="_blank" rel="noreferrer">
@@ -323,7 +358,7 @@ export function ShowDetailPage() {
         <div className="section-title-row">
           <div>
             <p className="page-kicker">最近变化</p>
-            <h3 className="section-title">最近值得留意的更新</h3>
+            <h3 className="section-title">值得留意的更新</h3>
           </div>
         </div>
 
@@ -381,7 +416,7 @@ export function ShowDetailPage() {
                     <p className="event-title">{signal.title}</p>
                     <p className="event-meta">
                       {signal.source_name}
-                      {signal.channel ? ` · ${signal.channel}` : ""}
+                      {signal.channel ? ` / ${signal.channel}` : ""}
                     </p>
                   </div>
                   <small>{formatCapturedAt(signal.published_at || signal.captured_at)}</small>
