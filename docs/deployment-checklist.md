@@ -1,18 +1,21 @@
 # 部署清单
 
-这份清单对应当前 `v1.5` 正式方案：
+这份清单对应当前 `v1.6` 口径：
 
 - 前端：Vercel
 - API：Render
 - 数据库：Neon
 - 定时同步：GitHub Actions
 
+注意：`v1.6` 改的是产品骨架和仓库口径，不是生产拓扑。技术部署方式保持不变，但产品解释需要统一到 `Buffer -> Calendar -> Metadata`。
+
 ## 1. 先整理仓库
 
 上线前先确认这几个 GitHub 条件：
 
 - `master` 已经是当前可运行版本
-- README、状态文档和 changelog 已更新到当前版本
+- README、状态文档和 changelog 已更新到 `v1.6.0`
+- `.github/workflows/sync-production.yml` 的 `API_TITLE` 已和仓库默认值对齐
 - Actions 已开启
 - 仓库 Secrets 可写
 
@@ -41,8 +44,10 @@ DATABASE_URL=postgresql+psycopg://<user>:<password>@<host>/<database>?sslmode=re
 DATABASE_URL=postgresql+psycopg://...
 FRONTEND_ORIGINS_RAW=https://<your-vercel-domain>
 SYNC_TRIGGER_TOKEN=<random-secret>
-API_TITLE=北京演出日历 / Beijing Performance Calendar API
+API_TITLE=Drama-Calender API / Theatre Buffer, Calendar & Metadata
 SYNC_INTERVAL_HOURS=4
+AUTH_JWT_SECRET=<generate-a-random-secret>
+AUTH_TOKEN_TTL_HOURS=336
 ```
 
 上线后检查：
@@ -73,7 +78,14 @@ VITE_API_BASE_URL=https://<your-render-domain>
 - `/follow`
 - `/changes`
 
-这些路由都应能正常打开，不再读旧静态产物。
+这些路由都应能正常打开。当前产品口径虽然已经切到 `Buffer / Calendar / Metadata`，但线上仍由这些过渡路由承载。
+
+登录后继续检查：
+
+- `/follow` 可完成注册 / 登录 / 保存账户设置
+- `/search` 可创建 Buffer draft、保存校对结果并导入
+- `/tickets` 会切到 event 级票夹
+- `/shows/:showId` 会读取个人 event 选择并允许升级状态
 
 ## 5. 配置 GitHub Actions 同步
 
@@ -104,10 +116,10 @@ PROD_DATABASE_URL=postgresql+psycopg://...
 
 ### 页面侧
 
-- 首页能看到真实数据
-- 找场次页能按月检索
-- 票夹页可以读取本地状态和剧目索引
-- 详情页能看到票务、变化和快照
+- `/calendar` 能作为现实安排落脚点正常读取数据
+- `/search` 仍能作为 Buffer 过渡壳正常读取结构化场次
+- `/tickets` 与 `/follow` 仍能承接当前状态碎片
+- `/shows/:showId` 能看到票务、变化和快照
 
 ### 运维侧
 
@@ -133,7 +145,7 @@ npm run check
 ```
 
 ```powershell
-python -m unittest backend.tests.test_search_filters -v
+python -m unittest discover -s backend/tests -p "test_*.py" -v
 ```
 
 ## 8. 发布收口

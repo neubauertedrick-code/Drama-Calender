@@ -1,12 +1,12 @@
 {
   "name": "drama-calender",
   "private": true,
-  "version": "1.5.0",
-  "description": "北京观演日历、票务与变化管理的个人全栈工具。",
+  "version": "1.6.0",
+  "description": "面向剧迷的个人 Agent 应用，用 Buffer、Calendar 与 Metadata 串起输入、落地与沉淀。",
   "scripts": {
     "frontend:check": "npm --prefix frontend run check",
     "frontend:smoke:list": "npm --prefix frontend run test:smoke:list",
-    "backend:test": "python -m unittest backend.tests.test_search_filters -v",
+    "backend:test": "python -m unittest discover -s backend/tests -p \"test_*.py\" -v",
     "backend:sync": "python -m ingestion.run_sync",
     "dev:reset-db": "python scripts/reset_dev_db.py"
   },
@@ -15,6 +15,7 @@
     "url": "git+https://github.com/neubauertedrick-code/Drama-Calender.git"
   },
   "keywords": [
+    "agent",
     "beijing",
     "theatre",
     "calendar",

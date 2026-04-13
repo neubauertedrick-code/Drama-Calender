@@ -1,1 +1,1 @@
-# Backend package for the Beijing theatre intelligence assistant.
+# Backend package for Drama-Calender's parsing, calendar, and metadata API.

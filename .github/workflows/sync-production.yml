@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 45
     env:
       DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
-      API_TITLE: 北京演出日历 / Beijing Performance Calendar API
+      API_TITLE: Drama-Calender API / Theatre Buffer, Calendar & Metadata
       SYNC_INTERVAL_HOURS: "4"
     steps:
       - name: Checkout

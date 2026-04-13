@@ -20,6 +20,6 @@ services:
       - key: SYNC_TRIGGER_TOKEN
         sync: false
       - key: API_TITLE
-        value: 北京演出日历 / Beijing Performance Calendar API
+        value: Drama-Calender API / Theatre Buffer, Calendar & Metadata
       - key: SYNC_INTERVAL_HOURS
         value: "4"
